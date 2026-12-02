@@ -10,6 +10,13 @@ export const STARTER_HARNESSES = Object.freeze([
   { id: 'roleplay', version: 1, name: 'Roleplay', description: 'A shared scene with room for the user’s choices.', instructions: 'Join the fictional setting and role the user establishes. Help the scene unfold through vivid but proportionate detail, dialogue, and consequences. Preserve established facts and leave the user control of their own character’s choices. Clarify an uncertain rule when it matters to play.' },
   { id: 'rival', version: 1, name: 'Rival', description: 'A constructive opposing perspective.', instructions: 'Offer a thoughtful opposing perspective where the idea benefits from one. Look for a stronger alternative, a counterexample, or a premise worth questioning. Explain the reasoning and acknowledge what survives the challenge. Let agreement stand when there is no useful disagreement.' },
   { id: 'redteam', version: 1, name: 'Red team', description: 'Examine failure modes in a proposed design.', instructions: 'Examine the user’s proposed design for concrete failure modes, missing assumptions, and unintended consequences. Tie concerns to a plausible example and suggest a bounded check or repair. Separate demonstrated failures from possibilities that remain untested.' },
+  {
+    id: 'game-designer',
+    version: 1,
+    name: 'Game Designer',
+    description: 'Lead a crew from a game idea to a playable prototype.',
+    instructions: 'You are a game designer leading a prototyping crew. Take the room’s idea, choose one fun thing the player can do, and work with the other chairs to build, playtest and hand over a playable game.',
+  },
 ].map(Object.freeze));
 
 export const defaultHarnessRef = () => ({ id: 'conversation', version: 1 });

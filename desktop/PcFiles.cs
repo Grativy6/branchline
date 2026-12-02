@@ -55,7 +55,7 @@ internal static class PcFiles
         foreach (var p in relative.Split('\\')) CheckPart(p);
         return Absolute(root.TrimEnd('\\') + "\\" + relative);
     }
-    private static Lease Open(string path, bool directory, bool write = false, bool executable = false) {
+    private static Lease Open(string path, bool directory, bool write = false, bool executable = false, bool remove = false) {
         path = Absolute(path); var lease = new Lease();
         try {
             // Keep every ancestor open without FILE_SHARE_DELETE. A checked junction or
@@ -64,7 +64,7 @@ internal static class PcFiles
             for (int i = -1; i < pieces.Length; i++) {
                 if (i >= 0) current = Path.Combine(current, pieces[i]);
                 bool last = i == pieces.Length - 1;
-                var h = CreateFile(current, last && !directory ? Read | (write ? Write : 0) : 0x80, last && !directory ? (executable ? 1u : 0u) : 3u,
+                var h = CreateFile(current, last && !directory ? Read | (write ? Write : 0) | (remove ? 0x10000u : 0u) : 0x80, last && !directory ? (executable ? 1u : 0u) : 3u,
                     IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
                 if (h.IsInvalid) { h.Dispose(); throw new IOException("The location is unavailable or busy. Close its editor or review this folder."); }
                 lease.Handles.Add(h); var info = GetInfo(h);
@@ -101,6 +101,30 @@ internal static class PcFiles
         if (handle.IsInvalid) throw new IOException("The new file already exists or cannot be created.");
         RandomAccess.Write(handle, data, 0); RandomAccess.FlushToDisk(handle);
     }
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetFileInformationByHandle(SafeFileHandle file, int infoClass, ref int info, uint size);
+
+    private static string CopyHash(SafeFileHandle file, Stream? output = null) {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[128 * 1024];
+        long size = RandomAccess.GetLength(file), offset = 0;
+        if (size > 1024L * 1024 * 1024) throw new IOException("Select a source up to 1 GiB.");
+        while (offset < size) {
+            int count = RandomAccess.Read(file, buffer.AsSpan(0, (int)Math.Min(buffer.Length, size - offset)), offset);
+            if (count == 0) throw new IOException("Incomplete source read.");
+            output?.Write(buffer, 0, count);
+            hash.AppendData(buffer, 0, count);
+            offset += count;
+        }
+        return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+    }
+
+    private static string Operation(JsonElement p) {
+        var id = Text(p, "operationId");
+        if (!System.Text.RegularExpressions.Regex.IsMatch(id, "^[a-f0-9]{32}$")) throw new IOException("Invalid operation identity.");
+        return id;
+    }
+
     internal static void Run() {
         try {
             using var input = new StreamReader(Console.OpenStandardInput(), Utf8);
@@ -119,7 +143,7 @@ internal static class PcFiles
             using var target = Open(location, directory);
             return new { path = location, identity = Identity(target.Info), directory };
         }
-        if (mode is not ("list" or "read" or "search" or "create" or "replace" or "nav-directory" or "nav-archive")) throw new IOException("Unsupported file operation.");
+        if (mode is not ("list" or "read" or "search" or "create" or "replace" or "nav-directory" or "nav-archive" or "snapshot" or "fingerprint" or "project-map" or "open-game" or "undo-edit" or "undo-create")) throw new IOException("Unsupported file operation.");
         bool navScope = p.TryGetProperty("navScope", out var navValue) && navValue.GetBoolean();
         string root = Absolute(Text(p, "root")); var held = new List<Lease>();
         try {
@@ -131,9 +155,73 @@ internal static class PcFiles
                 var lease = Open(Text(exclusion, "path"), exclusion.GetProperty("directory").GetBoolean()); held.Add(lease);
                 if (Identity(lease.Info) != expected.GetString()) throw new IOException("An excluded location changed. Review Do not access before continuing.");
             }
-            bool Denied(string s) => denied.Any(d => Under(s, d));
+            bool Denied(string s) => s.Split('\\').Any(part => part.Equals(".git", StringComparison.OrdinalIgnoreCase)) || denied.Any(d => Under(s, d));
             string targetPath = Relative(root, Text(p, "path"));
             if (Denied(targetPath)) throw new IOException("That location is excluded.");
+            if (mode == "open-game") {
+                if (!targetPath.EndsWith(".html", StringComparison.OrdinalIgnoreCase) && !targetPath.EndsWith(".htm", StringComparison.OrdinalIgnoreCase)) throw new IOException("Choose an HTML game.");
+                using var checkedGame = Open(targetPath, false);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(new Uri(targetPath).AbsoluteUri) { UseShellExecute = true });
+                return new { opened = true };
+            }
+            if (mode == "project-map") {
+                var files = new List<object>();
+                var ignored = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".git", "node_modules", ".venv", "__pycache__", "bin", "obj" };
+                long bytes = 0;
+                void Walk(string folder, string relative) {
+                    using var parent = Open(folder, true);
+                    foreach (var item in System.IO.Directory.EnumerateFileSystemEntries(folder).OrderBy(x => x, StringComparer.OrdinalIgnoreCase)) {
+                        var name = Path.GetFileName(item);
+                        if (Denied(item) || ignored.Contains(name)) continue;
+                        var attributes = File.GetAttributes(item);
+                        if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0) continue;
+                        string rel = string.IsNullOrEmpty(relative) ? name : relative + "\\" + name;
+                        if ((attributes & FileAttributes.Directory) != 0) { Walk(item, rel); continue; }
+                        using var checkedFile = Open(item, false);
+                        long length = RandomAccess.GetLength(checkedFile.Last);
+                        bytes += length;
+                        if (files.Count >= 12000 || bytes > 1024L * 1024 * 1024) throw new IOException("Choose a smaller source folder for a full revision check.");
+                        files.Add(new { path = rel, sha256 = CopyHash(checkedFile.Last), bytes = length });
+                    }
+                }
+                Walk(targetPath, "");
+                return new { files };
+            }
+            if (mode is "snapshot" or "fingerprint") {
+                using var source = Open(targetPath, false);
+                var size = RandomAccess.GetLength(source.Last);
+                if (mode == "fingerprint") return new { sha256 = CopyHash(source.Last), bytes = size, identity = Identity(source.Info) };
+                string output = Absolute(Text(p, "recovery"));
+                using var owner = Open(output, true);
+                using var stream = new FileStream(Path.Combine(output, Operation(p) + ".source"), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                string sha = CopyHash(source.Last, stream);
+                stream.Flush(true);
+                return new { sha256 = sha, bytes = size, identity = Identity(source.Info) };
+            }
+            if (mode is "undo-edit" or "undo-create") {
+                string undoFolder = Absolute(Text(p, "recovery")), undoOperation = Operation(p);
+                using var owner = Open(undoFolder, true);
+                using var target = Open(targetPath, false, true, false, mode == "undo-create");
+                var current = Bytes(target.Last);
+                if (Identity(target.Info) != Text(p, "identity") || Hash(current) != Text(p, "sha256"))
+                    throw new IOException("Another edit changed this file. Review the newer version before undoing.");
+                byte[]? restoreBytes = null;
+                if (mode == "undo-edit") {
+                    using var backup = Open(Path.Combine(undoFolder, undoOperation + ".original"), false);
+                    restoreBytes = Bytes(backup.Last);
+                    if (Hash(restoreBytes) != Text(p, "before")) throw new IOException("The recovery copy changed.");
+                }
+                Console.WriteLine("{\"prepared\":true}"); Console.Out.Flush();
+                if (input.ReadLine() != "COMMIT") throw new IOException("Undo cancelled.");
+                if (restoreBytes == null) {
+                    int disposition = 1;
+                    if (!SetFileInformationByHandle(target.Last, 4, ref disposition, 4)) throw new IOException("Could not undo file creation.");
+                } else {
+                    RandomAccess.Write(target.Last, restoreBytes, 0); RandomAccess.SetLength(target.Last, restoreBytes.Length); RandomAccess.FlushToDisk(target.Last);
+                    if (Hash(Bytes(target.Last)) != Hash(restoreBytes)) throw new IOException("Could not verify the restored file.");
+                }
+                return new { restored = true };
+            }
             if (mode == "nav-directory") {
                 if (!navScope) throw new IOException("A Nav scope is required.");
                 using var target = Open(targetPath, true);
@@ -168,6 +256,11 @@ internal static class PcFiles
             if (mode == "create") {
                 using var parent = Open(Path.GetDirectoryName(targetPath)!, true);
                 byte[] bytes = Utf8.GetBytes(Text(p, "text")); if (bytes.Length > MaxBytes) throw new IOException("Text exceeds the file limit.");
+                if (p.TryGetProperty("keepRevision", out var keep) && keep.GetBoolean()) {
+                    var archive = Absolute(Text(p, "recovery"));
+                    using var owner = Open(archive, true);
+                    SaveNew(Path.Combine(archive, Operation(p) + ".after"), bytes);
+                }
                 Console.WriteLine(JsonSerializer.Serialize(new { prepared = true, after = Hash(bytes) })); Console.Out.Flush();
                 if (input.ReadLine() != "COMMIT") throw new IOException("The change was cancelled before creation.");
                 SaveNew(targetPath, bytes);
@@ -193,6 +286,7 @@ internal static class PcFiles
             string recovery = Absolute(Text(p, "recovery")); using var recoveryLease = Open(recovery, true);
             string operation = Text(p, "operationId"); if (!System.Text.RegularExpressions.Regex.IsMatch(operation, "^[a-f0-9]{32}$")) throw new IOException("Invalid recovery identity.");
             SaveNew(Path.Combine(recovery, operation + ".original"), original);
+            if (p.TryGetProperty("keepRevision", out var keepEdit) && keepEdit.GetBoolean()) SaveNew(Path.Combine(recovery, operation + ".after"), changed);
             SaveNew(Path.Combine(recovery, operation + ".json"), Utf8.GetBytes(JsonSerializer.Serialize(new { path = targetPath, identity, before = hash, after = Hash(changed), status = "PREPARED", recovery = operation + ".original" })));
             Console.WriteLine(JsonSerializer.Serialize(new { prepared = true, recoveryId = operation, before = hash, after = Hash(changed) })); Console.Out.Flush();
             if (input.ReadLine() != "COMMIT") throw new IOException("The edit was cancelled; the original is unchanged.");

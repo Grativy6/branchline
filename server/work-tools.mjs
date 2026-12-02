@@ -66,10 +66,25 @@ export class WorkTools {
   signal?.throwIfAborted();const snapshot=await this.imageStore.ingestFromHost('branchline-'+kind+'.png',bytes,kind);signal?.throwIfAborted();let artifact;
   await this.store.transact(s=>{signal?.throwIfAborted();artifact=workRecord(s,'artifacts',{chatId,taskId,kind,snapshot,provenance});return s;});return artifact;
  }
- async saveOutput(value,{chatId,taskId,settingsId,command}){
+ async saveOutput(value,{chatId,taskId,settingsId,command,operator=false}){
   const safe={...value};for(const key of ['stdout','stderr'])if(privateLooking(safe[key]??'')){safe[key+'Hash']=crypto.createHash('sha256').update(safe[key]).digest('hex');safe[key]='[Output withheld because it contains a credential-like value.]';safe.outputHeld=true;}
-  let artifact;await this.store.transact(s=>{workExposure(s,{chatId,taskId,settingsId,kind:'approved_program_output'});const text=JSON.stringify(safe,null,2);artifact=workRecord(s,'artifacts',{chatId,taskId,kind:'program_output',text,textHash:digest(text),provenance:{commandId:command.id,name:command.name,executable:command.executable,executableHash:command.sha256,cwd:command.cwd}});return s;});
+  let artifact;await this.store.transact(s=>{if(!operator)workExposure(s,{chatId,taskId,settingsId,kind:'approved_program_output'});const text=JSON.stringify(safe,null,2);artifact=workRecord(s,'artifacts',{chatId,taskId,kind:'program_output',text,textHash:digest(text),...(operator?{reviewedRecipients:s.workAccess.settings.find(w=>w.id===settingsId)?.destinations??[]}:{}),provenance:{commandId:command.id,name:command.name,executable:command.executable,executableHash:command.sha256,cwd:command.cwd}});return s;});
   return {...safe,stdout:(safe.stdout??'').slice(0,2500),stderr:(safe.stderr??'').slice(0,1000),outputTruncated:(safe.stdout?.length??0)>2500||(safe.stderr?.length??0)>1000,artifactId:artifact.id};
+ }
+ async runSaved(command,context){
+  const {chatId,taskId,settingsId,signal,guard,prepared,operator=false}=context;
+  const run=async()=>{
+    try {
+      guard();
+      const value=await this.native.call({operation:'run_command',mode:'approved_windows_command',...command},
+        {signal,timeoutMs:command.seconds*1000+5000,beforeCommit:async detail=>{guard();await prepared(detail);guard();}});
+      return this.saveOutput(value,{chatId,taskId,settingsId,command,operator});
+    }catch(error){
+      if(error.partial){const saved=await this.saveOutput({...error.partial,problem:error.message},{chatId,taskId,settingsId,command,operator});error.message+=' Partial output: '+saved.artifactId;error.partial=saved;}
+      throw error;
+    }
+  };
+  return this.projects?this.projects.trackCheck(command,context,run):run();
  }
  async invoke(name,args,{contract,model,handoff,signal,guard,prepared=async()=>{}}){
   fail(contract.work?.host&&handoff.kind==='reply','work tools need the selected foreground connection.');
@@ -80,8 +95,7 @@ export class WorkTools {
    current();const settings=workSettings(this.store.state);let value,imageBytes;
    if(name==='run_program'){
     fail(exact(args,['command_id']),'choose one saved command.');const command=settings.commands.find(c=>c.id===args.command_id&&c.approved);fail(command,'this command is not approved.');
-    try{value=await this.native.call({operation:'run_command',mode:'approved_windows_command',...command},{signal,timeoutMs:command.seconds*1000+5000,beforeCommit:async detail=>{current();await prepared(detail);current();}});}catch(error){if(error.partial){const saved=await this.saveOutput({...error.partial,problem:error.message},{chatId:handoff.scope.chatId,taskId:handoff.taskId,settingsId:settings.id,command});error.message+=' Partial output: '+saved.artifactId;}throw error;}
-    value=await this.saveOutput(value,{chatId:handoff.scope.chatId,taskId:handoff.taskId,settingsId:settings.id,command});
+    value=await this.runSaved(command,{signal,guard:current,prepared,chatId:handoff.scope.chatId,taskId:handoff.taskId,settingsId:settings.id});
    }else if(name==='write_work_artifact'){
     fail(exact(args,['name','text'])&&typeof args.name==='string'&&args.name.length<=100&&!/[\\/:\x00-\x1f]/.test(args.name)&&/\.(txt|md|html|svg|csv)$/i.test(args.name)&&typeof args.text==='string'&&args.text.trim()&&args.text.length<=8000&&!privateLooking(args.text),'choose a plain supported filename and a bounded draft without credentials.');let artifact;
     await this.store.transact(s=>{current();workExposure(s,{chatId:handoff.scope.chatId,taskId:handoff.taskId,settingsId:settings.id,kind:'work_draft'});artifact=workRecord(s,'artifacts',{chatId:handoff.scope.chatId,taskId:handoff.taskId,kind:'text_artifact',name:args.name,text:args.text,textHash:digest(args.text),provenance:{author:sketchDestination(model),role:'model_draft',execution:'NONE'}});return s;});value={artifactId:artifact.id,name:artifact.name,hash:artifact.textHash,savedAs:'local draft in Outputs',executed:false};
@@ -90,9 +104,9 @@ export class WorkTools {
    }else if(name==='describe_picture'){
     fail(exact(args,['image_id','question'])&&settings.pictures?.enabled&&settings.pictures.contextSharing,'vision assistance is not selected.');const source=this.pictureSource(handoff.scope.chatId,args.image_id);await expose('vision_provider');value=await this.pictures.describe(await this.imageStore.read(source.view),args.question,signal);value.sourceHash=source.view.sha256;
    }else if(name==='read_work_output'){
-    fail(exact(args,['artifact_id','offset'])&&Number.isInteger(args.offset)&&args.offset>=0,'choose a saved output and offset.');const items=this.store.state.workAccess?.artifacts.filter(a=>a.chatId===handoff.scope.chatId)??[];
+    fail(exact(args,['artifact_id','offset'])&&Number.isInteger(args.offset)&&args.offset>=0,'choose a saved output and offset.');const items=this.store.state.workAccess?.artifacts.filter(a=>a.chatId===handoff.scope.chatId&&(!a.reviewedRecipients||a.reviewedRecipients.some(d=>digest(d)===digest(sketchDestination(model)))))??[];
     if(args.artifact_id==='')value={outputs:items.slice(-40).map(a=>({id:a.id,kind:a.kind,at:a.at,sha256:a.textHash??a.snapshot.original.sha256}))};
-    else{const a=items.find(a=>a.id===args.artifact_id);fail(a,'this output is not in the current conversation.');if(a.text){value={artifactId:a.id,kind:a.kind,hash:a.textHash,text:a.text.slice(args.offset,args.offset+4000),offset:args.offset,nextOffset:args.offset+4000<a.text.length?args.offset+4000:null,sourceRole:'recorded_work_output'};}else{value={artifactId:a.id,kind:a.kind,image:a.snapshot.view,provenance:a.provenance};try{await imageCapability(model);imageBytes=await this.imageStore.read(a.snapshot.view);}catch{}}}
+    else{const a=items.find(a=>a.id===args.artifact_id);fail(a,'this output is not shared with this chair.');if(a.reviewedRecipients)await expose('approved_program_output');if(a.text){value={artifactId:a.id,kind:a.kind,hash:a.textHash,text:a.text.slice(args.offset,args.offset+4000),offset:args.offset,nextOffset:args.offset+4000<a.text.length?args.offset+4000:null,sourceRole:'recorded_work_output'};}else{value={artifactId:a.id,kind:a.kind,image:a.snapshot.view,provenance:a.provenance};try{await imageCapability(model);imageBytes=await this.imageStore.read(a.snapshot.view);}catch{}}}
    }else if(name==='use_window'){
     fail(exact(args,['action','control_id','revision','text'])&&settings.window,'choose the selected window action.');
     const operations={inspect:'inspect_window',capture:'capture_window',fill:'set_window_text',click:'invoke_window_control'};fail(operations[args.action],'unsupported window action.');

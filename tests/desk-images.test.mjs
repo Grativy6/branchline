@@ -29,7 +29,7 @@ test('All shares exact pixels with three chairs, including two on the same model
   await until(()=>f.requests.length===3,()=>JSON.stringify(f.app.store.state.deskWork.tasks.map(t=>({chair:t.label,status:t.status,error:t.error}))));
   for(const request of f.requests)assert.deepEqual(pixels(request),[f.image.view.sha256]);
   const tasks=f.app.store.state.deskWork.tasks;assert.equal(new Set(tasks.map(t=>t.chairId)).size,3);assert.equal(new Set(tasks.map(t=>t.model.id)).size,2);
-  finish(f.requests[2]);await until(()=>f.app.store.state.exchanges.some(e=>e.status==='completed'),'first image reply');assert.deepEqual(f.app.store.state.images.active[f.chatId],[f.image.id]);
+  finish(f.requests[2]);await until(()=>f.app.store.state.exchanges.some(e=>e.status==='completed'),'first image reply');assert.deepEqual(f.app.store.state.images.active[f.chatId],[]);
   finish(f.requests[0]);finish(f.requests[1]);await until(()=>done(f),'image batch completion');
   assert.deepEqual(f.app.store.state.images.active[f.chatId],[]);assert.deepEqual(f.app.store.state.deskWork.batches[0].selectedImages,[f.image.id]);
   assert(f.app.store.state.exchanges.every(e=>e.selectedImages[0]===f.image.id));
@@ -42,8 +42,8 @@ test('queued image recipients keep their captured picture after another plan and
   let hold=true;f.app.deskTasks.busy=task=>hold&&task.label!=='Hearthline'?'Waiting for synthetic slot':null;
   const plan=await f.prepare();await f.app.deskTasks.admit({...input(f,'Look together. @Hearthline @Qwen @Luna','image_queued'),imagePlanId:plan.id});
   await until(()=>f.requests.length===1,'first chair only');finish(f.requests[0]);await until(()=>f.app.store.state.deskWork.tasks.some(t=>t.status==='completed'),'first done');
-  assert.deepEqual(f.app.store.state.images.active[f.chatId],[f.image.id]);
-  await f.prepare();await f.post('/api/images/context',{chatId:f.chatId,ids:[]});
+  assert.deepEqual(f.app.store.state.images.active[f.chatId],[]);
+  await f.post('/api/images/context',{chatId:f.chatId,ids:[f.image.id]});await f.prepare();await f.post('/api/images/context',{chatId:f.chatId,ids:[]});
   hold=false;f.app.deskTasks.kick();await until(()=>f.requests.length===3,'waiting chairs receive admitted image');
   for(const q of f.requests.slice(1)){assert.deepEqual(pixels(q),[f.image.view.sha256]);finish(q);}
   await until(()=>done(f),'queued batch done');assert.deepEqual(f.app.store.state.images.active[f.chatId],[]);
@@ -56,7 +56,7 @@ test('a chair without image support gets a named failure while capable chairs co
   assert.equal(batch.failedTaskIds.length,1);await until(()=>f.requests.length===2,'capable chairs start');
   const failed=f.app.store.state.deskWork.tasks.find(t=>t.status==='failed');assert.equal(failed.label,'Qwen');assert.match(failed.error,/Qwen:.*No image input/);assert.equal(failed.exchangeId,null);
   for(const q of f.requests){assert.deepEqual(pixels(q),[f.image.view.sha256]);finish(q);}await until(()=>done(f),'mixed batch done');
-  assert.deepEqual(f.app.store.state.images.active[f.chatId],[f.image.id]);
+  assert.deepEqual(f.app.store.state.images.active[f.chatId],[]);
  }finally{await f.close();}
 });
 
@@ -66,7 +66,7 @@ test('stopping one image recipient preserves the other deliveries and keeps the 
   await until(()=>f.requests.length===3,'three active image requests');await f.app.deskTasks.cancel(batch.taskIds[0]);
   for(const q of f.requests)finish(q);await until(()=>done(f),'stop and peer completion');
   assert.equal(f.app.store.state.deskWork.tasks.filter(t=>t.status==='cancelled').length,1);assert.equal(f.app.store.state.deskWork.tasks.filter(t=>t.status==='completed').length,2);
-  assert.deepEqual(f.app.store.state.images.active[f.chatId],[f.image.id]);
+  assert.deepEqual(f.app.store.state.images.active[f.chatId],[]);
  }finally{await f.close();}
 });
 

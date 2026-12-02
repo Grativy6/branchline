@@ -9,7 +9,7 @@ export async function attachmentKind(file) {
   if (png || jpeg || webp || /\.(png|jpe?g|webp)$/i.test(file.name)) return 'image';
   if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) return 'text';
   if (file.type?.startsWith('image/')) throw new Error('Choose a still PNG, JPEG or WebP picture.');
-  if (/\.(pdf|docx)$/i.test(file.name)) return 'text';
+  if (/\.(pdf|docx|zip)$/i.test(file.name)) return 'text';
   if (/\.(doc|xlsx?|pptx?|zip|exe|dll)$/i.test(file.name) || file.type === 'application/pdf') {
     throw new Error('This file type is not supported here yet. Choose a picture, UTF-8 text, or source-code file.');
   }

@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-export const IMAGE_LIMITS = Object.freeze({ bytes: 10 * 1024 * 1024, pixels: 20000000, count: 4, viewSide: 1024 });
+export const IMAGE_LIMITS = Object.freeze({ bytes: 64 * 1024 * 1024, pixels: 20000000, count: 4, viewSide: 1024 });
 export const imageHash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 export const validImageHash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const fail = (ok, message) => { if (!ok) throw new Error('Picture: ' + message); };
@@ -16,7 +16,7 @@ export function selectedImageBytes(input) {
   fail(input && Object.keys(input).sort().join(',') === 'base64,name,origin', 'only selected bytes, a name and selection method are accepted.');
   fail(typeof input.name === 'string' && input.name.trim() && input.name.length <= 180 && !/[\\/:\x00-\x1f\x7f]/.test(input.name), 'use a filename, not a path.');
   fail(['pick', 'paste', 'drop'].includes(input.origin), 'unknown selection method.');
-  fail(typeof input.base64 === 'string' && input.base64.length <= Math.ceil(IMAGE_LIMITS.bytes / 3) * 4, 'choose a file up to 10 MiB.');
+  fail(typeof input.base64 === 'string' && input.base64.length <= Math.ceil(IMAGE_LIMITS.bytes / 3) * 4, 'choose a file up to 64 MiB.');
   const bytes = Buffer.from(input.base64, 'base64');
   fail(bytes.length > 0 && bytes.length <= IMAGE_LIMITS.bytes && bytes.toString('base64') === input.base64, 'empty or invalid selected bytes.');
   let format;

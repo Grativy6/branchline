@@ -1,4 +1,10 @@
-# Verification for Branchline 1.2
+# Verification for Branchline 1.2.1
+
+The project suite exercises native Windows file grants, exact file references, reading real PDF/DOCX fixtures, a 95,421,628-byte ZIP, a 256 MiB text original, and a 32 MiB or larger picture with a smaller model view. It checks a failing and passing build against their recorded source revisions, a file changed during a check, chair-attributed edits, exact Undo and conflict preservation. Verified workspace backup and recovery include project materials.
+
+Git coverage includes a real public checkout and a disposable repository for branch, stage, diff and commit. Push, issue-claim and pull-request arguments were verified with an isolated remote transport. The context meter, shorter tool evidence, exact source reopening, single-URL retry and structured peer assignments have focused checks. Browser checks cover folder choice, draft preservation, exact file insertion, the repository view and playing saved HTML.
+
+In a separate real local-model rehearsal, two stock Qwen chairs completed a small browser game and a source check in about 18 seconds on the development machine. In an offline browser the generated game’s counter advanced from zero to two. This is one rehearsal with a short prompt. The event computer needs its own rehearsal.
 
 ## 1.2 release checks
 

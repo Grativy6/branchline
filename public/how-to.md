@@ -48,6 +48,22 @@ Starter Coats have fixed colors and stay locked. Use **Duplicate** to make your 
 
 The tint identifies the whole message card, including task requests sent by that chair. Earlier cards associated with that Coat change color too. **Use default color** restores the normal appearance. Your own messages keep their separate appearance.
 
+## Work in a project
+
+Open **Desk options (…) → Open project**, choose a folder, review the model readers and editors, and select **Use project**.
+
+- **Files** inserts an exact `#file` passage into the draft or opens a saved HTML game. **Assign to a chair** keeps background references and the expected result separate.
+- **Checks** saves a named executable with fixed arguments, records the tested revision and output, opens a diagnostic and reruns a check.
+- **Changes** shows a chair’s edit and can undo it when the current revision matches.
+- **Sources** opens large originals, ZIP members, PDF pages and DOCX paragraphs. A failed public read has its own **Approve retry** action.
+- **GitHub** supports checkout, diff, staging, commit and explicit publication to the displayed repository. Use Git and a signed-in GitHub CLI for claims and pull requests.
+
+Open the context cloud and choose **Recorded input by chair** for the last input breakdown. Long earlier tool results have a source route. Opening the original in the conversation still shows its full record.
+
+## Give a chair the Game Designer Coat
+
+Find **Game Designer** under **Settings → Coats & pockets → Starters**. To use it, open the lead chair’s editor, choose **Game Designer** in **Coat** and save the chair. Select that chair at the desk and send it your game idea. Enable **Tools** for peer requests and give the builders access to the project folder.
+
 ## Keep thinking notes in a drawer
 
 Open your custom Coat’s **Thinking Coat · Off** control (the same choices window as Select Color), enable **Thinking Coat**, and save.

@@ -26,6 +26,7 @@ import { validToyShelf } from '../public/toy-shelf.js';
 import { validateCoatDraft } from '../public/coat-draft.js';
 import { checkSketchDraft } from '../public/sketch-format.js';
 import { validateSketchBook, applySketchCommand, transferSketch } from './sketches.mjs';
+import {validateProjectWork} from './project-state.mjs';
 import { validatePc } from './pc-permissions.mjs';
 import {validateNav} from './nav-state.mjs';
 import { applyImageConnection, validateImageConnection } from './image-provider.mjs';
@@ -128,6 +129,7 @@ export function validateState(state) {
   validateImages(state);
   validateSketchBook(state);
   validatePc(state);
+  validateProjectWork(state);
   validateNav(state);
   validateImageConnection(state);
   assert(isObject(state.drafts), 'drafts must be an object');

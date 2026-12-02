@@ -1,5 +1,12 @@
 # Branchline release notes
 
+## 1.2.1 — 2 December 2026
+
+- Ten project workflows for one person and an AI crew. Open a project, select exact file references, read larger originals and archive members, and run checks tied to file revisions.
+- Review or undo a chair’s edit, hand off an assignment with references and a deliverable, inspect recorded context by chair, reopen tool evidence, and retry an individual failed public read.
+- Review Git changes, explicitly stage, commit, push, post an issue claim or submit a pull request. Public actions use the chosen GitHub account and repository.
+- The locked **Game Designer** starter Coat is hot pink. The packaged PDF reader is included, and accepted unpinned attachments clear from the composer. [How to use the workflows](PROJECT-WORK.md).
+
 ## 1.2.0 — 13 November 2026
 
 - Hats with an exact short introduction, attributed notes, independent duplicates and one wearer per branch.

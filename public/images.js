@@ -54,7 +54,7 @@ export function createImagePicker({ getState, selection, updateState, changed, r
     busy = true; changed();
     try {
       for (const file of list) {
-        if (!file.size || file.size > 10 * 1024 * 1024) throw new Error('Choose a still PNG, JPEG or WebP up to 10 MiB.');
+        if (!file.size || file.size > 64 * 1024 * 1024) throw new Error('Choose a still PNG, JPEG or WebP up to 64 MiB.');
         const bytes = new Uint8Array(await file.arrayBuffer()); let binary = '';
         for (let at = 0; at < bytes.length; at += 8192) binary += String.fromCharCode(...bytes.subarray(at, at + 8192));
         const result = await request('/api/images/select', { chatId, image: { name: file.name, base64: btoa(binary), origin } });

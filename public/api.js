@@ -15,6 +15,7 @@ async function request(path, options = {}) {
 
 const contextStatuses = new Map();
 export const api = {
+  project:(action,input,post=false)=>request('/api/project/'+action+(post?'':'?'+new URLSearchParams(input)),post?{method:'POST',body:JSON.stringify(input)}:{}),
   returnMap:input=>request('/api/return-map?'+new URLSearchParams(input)),
   returnSource:input=>request('/api/return-source?'+new URLSearchParams(input)),
   historyInput:id=>request('/api/history/input?id='+encodeURIComponent(id)),

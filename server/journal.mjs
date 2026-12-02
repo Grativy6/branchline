@@ -9,6 +9,7 @@ import { constants } from 'node:buffer';
 import crypto from 'node:crypto';
 import { initialState, validateState } from './domain.mjs';
 import { preserveHandoffHistory } from './handoff.mjs';
+import {preserveProjectWork} from './project-state.mjs';
 import {preserveWorkAccess} from './work-access.mjs';
 import {preserveHome} from './home-state.mjs';
 import {preserveEasel} from './easel-state.mjs';
@@ -76,6 +77,7 @@ async function replayWithInputs(file, { onProgress, seed, materialDir, ...reader
     preserveTableHistory(state, next);
     preserveHome(state, next);
     preserveWorkAccess(state, next);
+    preserveProjectWork(state, next);
     preserveEasel(state, next);
     preserveMindHistory(state, next);
     preserveHarnessHistory(state, next);

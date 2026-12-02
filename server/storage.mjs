@@ -1,5 +1,6 @@
 import {HistoryInputs,validHistoryFile} from './history-inputs.mjs';
 import {recoveryFiles,validRecoveryFile} from './journal-recovery.mjs';
+import {projectFiles,validProjectFile} from './project-state.mjs';
 import {mailFiles,validMailFile} from './pony-mail-state.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -22,8 +23,10 @@ function backupFiles(manifest){
   if(!Array.isArray(post)||new Set(post).size!==post.length||post.some(n=>!validMailFile(n)))throw new Error('Invalid Pony Post backup paths.');
   const history=manifest.version>=8?(manifest.historyFiles??[]):[],recovery=manifest.version>=8?(manifest.recoveryFiles??[]):[];
   if(!Array.isArray(history)||new Set(history).size!==history.length||history.some(n=>!validHistoryFile(n))||!Array.isArray(recovery)||new Set(recovery).size!==recovery.length||recovery.some(n=>!validRecoveryFile(n)))throw new Error('Invalid history backup paths.');
+  const project=manifest.projectFiles??[];
+  if(!Array.isArray(project)||new Set(project).size!==project.length||project.some(n=>!validProjectFile(n)))throw new Error('Invalid project backup paths.');
   const continuity=manifest.version>=6?!!manifest.files['personal-context-store/.hearthline-store.sqlite3']:manifest.version>=4;
-  return [...FIXED,...(continuity?['personal-context-store/.hearthline-store.sqlite3']:[]),...memory,...dreams,...post,...history,...recovery];
+  return [...FIXED,...(continuity?['personal-context-store/.hearthline-store.sqlite3']:[]),...memory,...dreams,...post,...history,...recovery,...project];
 }
 
 function digest(bytes) { return crypto.createHash('sha256').update(bytes).digest('hex'); }
@@ -131,6 +134,8 @@ export class StorageManager {
         const post=mailFiles(this.store.state);if(post.length){manifest.version=7;manifest.ponyFiles=post;}
         const history=this.store.inputs.files(this.store.state),recovery=await recoveryFiles(this.store.dataDir);
         if(history.length||recovery.length){manifest.version=8;manifest.historyFiles=history;manifest.recoveryFiles=recovery;}
+        const project=projectFiles(this.store.state);
+        if(project.length){manifest.version=9;manifest.projectFiles=project;}
         return { id, temporary, target, manifest };
       } catch (error) {
         // Retain partial copies for inspection. Failure is not a cleanup grant.
@@ -148,7 +153,7 @@ export class StorageManager {
         if (copy.sha256 !== ref.sha256) throw new Error('Image backup differs from its source.');
       }
       // New messages can commit while this immutable copy is checked in full.
-      for(const name of [...(manifest.dreamFiles??[]),...(manifest.ponyFiles??[]),...(manifest.historyFiles??[]),...(manifest.recoveryFiles??[])]){
+      for(const name of [...(manifest.dreamFiles??[]),...(manifest.ponyFiles??[]),...(manifest.historyFiles??[]),...(manifest.recoveryFiles??[]),...(manifest.projectFiles??[])]){
         const source=path.join(this.store.dataDir,name),destination=path.join(temporary,name);await fs.mkdir(path.dirname(destination),{recursive:true});
         const before=await fingerprint(source),copied=await durableCopy(source,destination),after=await fingerprint(source);
         if(before.sha256!==copied.sha256||after.sha256!==copied.sha256)throw new Error('Dream progress changed during backup. Suspend it and try again.');
@@ -193,7 +198,7 @@ export class StorageManager {
     let manifest;
     try { manifest = JSON.parse(await fs.readFile(path.join(root, 'manifest.json'), 'utf8')); }
     catch { throw Object.assign(new Error('Backup was not found or its manifest is unreadable.'), { status: 404 }); }
-    if (![1, 2, 3, 4, 5, 6, 7, 8].includes(manifest.version) || manifest.id !== id || manifest.workspaceId !== this.store.workspaceId || !manifest.files) throw new Error('Backup manifest is invalid.');
+    if (![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(manifest.version) || manifest.id !== id || manifest.workspaceId !== this.store.workspaceId || !manifest.files) throw new Error('Backup manifest is invalid.');
     const files = {};
     for (const name of backupFiles(manifest)) {
       const expected = manifest.files[name];
@@ -206,6 +211,8 @@ export class StorageManager {
     if((parsed.dreamFiles??[]).some(name=>!manifest.dreamFiles?.includes(name)))throw new Error('Backup omits its Dream notes, pictures or generations.');
     if((parsed.ponyFiles??[]).some(name=>!manifest.ponyFiles?.includes(name)))throw new Error('Backup omits its Pony Post parcels.');
     for(const name of parsed.ponyFiles??[])if((await fingerprint(path.join(root,name))).sha256!==path.basename(name,'.json'))throw new Error('Pony Post parcel bytes changed.');
+    if((parsed.projectFiles??[]).some(name=>!manifest.projectFiles?.includes(name)))throw new Error('Backup omits project sources or edit revisions.');
+    for(const name of parsed.projectFiles??[])if(name.startsWith('project-objects/')&&manifest.files[name]?.sha256!==path.basename(name))throw new Error('Project source failed verification.');
     if((parsed.historyFiles??[]).some(name=>!manifest.historyFiles?.includes(name)))throw new Error('Backup omits its exact saved inputs.');
     for(const name of parsed.historyFiles??[])if((await fingerprint(path.join(root,name))).sha256!==path.basename(name,'.json'))throw new Error('Saved input backup bytes changed.');
     if(parsed.hasPersonalContext&&manifest.version<4)throw new Error('Backup omits its personal continuity database.');

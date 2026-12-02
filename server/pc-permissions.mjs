@@ -19,13 +19,13 @@ export function pcSnapshot(state, model, workspaceId, available, workspacePath =
   const s=pcSettings(state);
   if (!available || !s?.read || s.workspaceId!==workspaceId || s.workspacePath!==workspacePath) return null;
   const roots=s.roots.filter(r=>!r.frontDoor&&r.destinations.some(d=>same(d,pcDestination(model))));
-  return { profile:PC_PROFILE,revision:s.id,workspaceId,write:s.write,roots:roots.map(r=>({id:r.id,label:r.label,path:r.path,write:s.write&&r.write})) };
+  return { profile:PC_PROFILE,revision:s.id,workspaceId,write:s.write,roots:roots.map(r=>({id:r.id,label:r.label,path:r.path,write:s.write&&r.write&&(!r.writeDestinations||r.writeDestinations.some(d=>same(d,pcDestination(model))))})) };
 }
 export function assertPcCurrent(state,model,workspaceId,contract,rootId,write=false,workspacePath=null) {
   const s=pcSettings(state), current=pcSnapshot(state,model,workspaceId,true,workspacePath);
   fail(current && same(current,contract), 'Permissions or connection changed. Start a fresh reply after reviewing Agents settings.');
   const root=s.roots.find(r=>r.id===rootId);
-  fail(root && current.roots.some(r=>r.id===rootId) && (!write || current.write&&root.write),'This location is not enabled for this connection and action.');
+  fail(root && current.roots.some(r=>r.id===rootId) && (!write || current.roots.some(r=>r.id===rootId&&r.write)),'This location is not enabled for this connection and action.');
   return {settings:s,root};
 }
 export function assertPcDisclosure(state,chatId,model,workspaceId,workspacePath=null) {
@@ -69,6 +69,7 @@ export function validatePc(state) {
   fail(p.profile===PC_PROFILE&&Array.isArray(p.settings)&&Array.isArray(p.exposures)&&Array.isArray(p.artifacts),'Invalid saved permissions.');
   for(const s of p.settings) {
     if(s.nav!==undefined){fail(typeof s.nav.enabled==='boolean'&&typeof s.nav.timeZone==='string','Invalid Nav setting.');new Intl.DateTimeFormat('en',{timeZone:s.nav.timeZone}).format();}
+    for(const r of s.roots??[])if(r.writeDestinations!==undefined)fail(Array.isArray(r.writeDestinations)&&r.writeDestinations.every(d=>r.destinations.some(a=>same(a,d))),'Invalid writing destinations.');
     for(const r of s.roots??[])fail(r.frontDoor===undefined||typeof r.frontDoor==='boolean','Invalid front-door scope.');
     fail(id(s.id)&&id(s.workspaceId)&&typeof s.workspacePath==='string'&&typeof s.read==='boolean'&&typeof s.write==='boolean'&&(!s.write||s.read)&&Array.isArray(s.roots)&&s.roots.length<=16&&Array.isArray(s.denied)&&s.denied.length<=32,'Invalid saved scope.');
     fail(new Set([...s.roots,...s.denied].map(r=>r.id)).size===s.roots.length+s.denied.length,'Duplicate location.');

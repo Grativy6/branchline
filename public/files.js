@@ -19,6 +19,14 @@ export function createFilePicker({ selection, changed, reportError, getState = (
     const previous = pending.get(chatId), loading = { name: file.name, loading: true };
     pending.set(chatId, loading); changed();
     try {
+      if (/\.zip$/i.test(file.name)||file.size>resourceSettings(root).fileBytes) {
+        const {uploadOriginal,sourceMessage}=await import('./project-panel.js');
+        const {api}=await import('./api.js');
+        const source=await uploadOriginal(chatId,file),page=await api.project('page',{chatId,id:source.id,offset:0});
+        const bytes=new TextEncoder().encode(sourceMessage(source,page));
+        if(pending.get(chatId)===loading)pending.set(chatId,{name:file.name.slice(0,160)+'.source.txt',size:file.size,base64:btoa(String.fromCharCode(...bytes))});
+        return;
+      }
       if(/\.(pdf|docx)$/i.test(file.name)){
         if(!file.size||file.size>10*1024*1024)throw new Error('Choose a PDF or DOCX up to 10 MiB.');
         const raw=new Uint8Array(await file.arrayBuffer()),base64=btoa(Array.from({length:Math.ceil(raw.length/8192)},(_,i)=>String.fromCharCode(...raw.subarray(i*8192,(i+1)*8192))).join(''));

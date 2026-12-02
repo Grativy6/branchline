@@ -70,8 +70,8 @@ export async function discoverModels(baseUrl, { timeoutMs = 5000, maxResponseByt
   }
 }
 
-export function compileMessages(state, chatId, content, { maxContextCharacters = 60000, selectedFile = null, selectedImages = [], selection = null, requestKind = 'send', followUp = false, coatSnapshot = null, selectedSketch = null, goalId = undefined, ponyRead = null, ponyAssert = null, ponyCurrentId = null, thinkingCoat = null } = {}) {
-  return buildMessages(state, chatId, content, { maxContextCharacters, selectedFile, selectedImages, selection, requestKind, followUp, coatSnapshot, selectedSketch, goalId, ponyRead, ponyAssert, ponyCurrentId, thinkingCoat }).messages;
+export function compileMessages(state, chatId, content, { maxContextCharacters = 60000, selectedFile = null, selectedImages = [], selection = null, requestKind = 'send', followUp = false, coatSnapshot = null, selectedSketch = null, goalId = undefined, ponyRead = null, ponyAssert = null, ponyCurrentId = null, thinkingCoat = null, historySourceTool = false, projectFolder = null } = {}) {
+  return buildMessages(state, chatId, content, { maxContextCharacters, selectedFile, selectedImages, selection, requestKind, followUp, coatSnapshot, selectedSketch, goalId, ponyRead, ponyAssert, ponyCurrentId, thinkingCoat, historySourceTool, projectFolder }).messages;
 }
 
 // Measure the actual prompt once. Fixed context includes current guidance,
@@ -81,7 +81,7 @@ export function measureContext(state, chatId, content, options = {}) {
   return { characters, fixedCharacters };
 }
 
-function buildMessages(state, chatId, content, { maxContextCharacters = 60000, selectedFile = null, selectedImages = [], selection = null, requestKind = 'send', followUp = false, coatSnapshot = null, selectedSketch = null, goalId = undefined, ponyRead = null, ponyAssert = null, ponyCurrentId = null, thinkingCoat = null } = {}) {
+function buildMessages(state, chatId, content, { maxContextCharacters = 60000, selectedFile = null, selectedImages = [], selection = null, requestKind = 'send', followUp = false, coatSnapshot = null, selectedSketch = null, goalId = undefined, ponyRead = null, ponyAssert = null, ponyCurrentId = null, thinkingCoat = null, historySourceTool = false, projectFolder = null } = {}) {
   state = chairView(state,chatId,selection?.chairId);
   validateHandoffs(state);
   const provenance = validateReplyProvenance(state);
@@ -90,6 +90,7 @@ function buildMessages(state, chatId, content, { maxContextCharacters = 60000, s
   const minimalLocal=(selection?.modelSnapshot??state.models.find(m=>m.id===root?.modelId))?.runtime==='gguf';
   const home=homeMessages(state,chatId);
   const messages = [{ role: 'system', content: minimalLocal?LOCAL_MODEL_INSTRUCTION:EPISODE_INSTRUCTION },...home.filter(m=>m.role==='system')];
+  if(projectFolder)messages.push({role:'system',content:'[Selected project folder]\n'+JSON.stringify({name:projectFolder.label,root:projectFolder.id,write:projectFolder.write})+'\nThis folder already exists. Use the root ID above and paths relative to it. A game at its top level has path index.html.'});
   const responseInstruction = responseModeInstruction(responseModeFor(state, chatId));
   if (responseInstruction&&!minimalLocal) messages.push({ role: 'system', content: responseInstruction });
   if (selection&&!minimalLocal) {
@@ -124,6 +125,8 @@ function buildMessages(state, chatId, content, { maxContextCharacters = 60000, s
   const selectedResults = (state.mcpContext?.[chatId] || []).map(id => state.mcpResults?.find(result => result.id === id)).filter(Boolean);
   const account = mindContext(state, chatId);
   if (account) messages.push(account);
+  const window=workingWindow(state,chatId);
+  const historyPolicy={compact:!!window,canReopen:historySourceTool,fullHistory:!activeCarry(state,chatId)&&state.contextCarry?.windows?.some(w=>w.chatId===chatId)};
   const carried = carryMessages(state, chatId);
   messages.push(...carried);
   messages.push(...returnMessages(state,chatId,selection));
@@ -134,7 +137,7 @@ function buildMessages(state, chatId, content, { maxContextCharacters = 60000, s
   const broadcastBodies=new Set();
   for (const {message,sourceId} of workingMessages(state,chatId)) {
     if (message.kind === 'pony') { if(message.ponyParcelId===ponyCurrentId)continue; if(!ponyRead)throw new Error('Pony Post reader is unavailable.'); history.push({role:'user',content:ponyRead(state,message.ponyParcelId)}); }
-    else if (message.kind === 'parallel') history.push(...toolEvidence(state,message.parallelEpisodeId,{sourceId,compact:!!workingWindow(state,chatId)}), parallelEvidence(state, message));
+    else if (message.kind === 'parallel') history.push(...toolEvidence(state,message.parallelEpisodeId,{sourceId,...historyPolicy}), parallelEvidence(state, message));
     else if (message.kind === 'note') history.push({ role: 'user', content: '[Saved chat note] ' + message.content });
     else if (selection || completed.has(message.exchangeId)) {
       const turn = state.exchanges.find(item => item.id === message.exchangeId);
@@ -146,7 +149,7 @@ function buildMessages(state, chatId, content, { maxContextCharacters = 60000, s
       if (pictures) history.push(pictures);
       if (message.role === 'assistant') {
         for(const amendment of state.handoffs?.records.filter(r=>r.taskId===message.exchangeId&&r.kind==='input.amendment.accepted')??[])history.push({role:'user',content:'[Human input accepted during this earlier reply; retained with its original source. Source receipt: '+amendment.id+']\n'+amendment.detail.input.content+(amendment.detail.input.images?.length?'\n[Selected picture references: '+amendment.detail.input.images.map(i=>i.selectionId).join(', ')+'. Pixels are available through their saved sources.]':'')});
-        history.push(...toolEvidence(state, message.exchangeId,{sourceId,compact:!!workingWindow(state,chatId)}));
+        history.push(...toolEvidence(state, message.exchangeId,{sourceId,...historyPolicy}));
       }
       if (message.role === 'assistant' && provenance.get(message.id) !== 'recorded') {
         history.push({ role: 'user', content: '[App context: unverified historical reply; authorship is not established]\n'

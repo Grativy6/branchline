@@ -1,5 +1,9 @@
 # Updating to Branchline 1.2
 
+## Updating to 1.2.1
+
+Keep a verified backup before the update. Existing chats and Coats remain usable. New project receipts are added only when their features are used. Verified project backups use manifest version 9 and include source objects and edit recovery bytes. Use a separate recovered workspace when trying older software.
+
 ## Updating to 1.2
 
 Hats, desk MEMORY, unresolved threads and input-supply records use workspace format 8. Existing personal memory profiles are preserved. Keep a pre-update backup for older apps; use a separate restored copy for rollback. The continuing workspace path and sign-in directory remain unchanged.

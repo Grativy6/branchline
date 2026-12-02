@@ -212,6 +212,10 @@ export class DeskTasks {
       const pictures=!origin&&!literal?this.captureImages(s,input,tasks):[];
       w.batches.push({id:batchId,chatId:chat.id,requestId:input.requestId,fingerprint,createdAt:now(),original:postal?'':input.content,sharedContext:parsed.sharedContext,routed:parsed.routed,...(pictures.length?{selectedImages:pictures}:{}),
         assignments:tasks.map(t=>({taskId:t.id,chairId:t.chairId,chair:t.label,content:t.content})),originTaskId:origin?.id??null,...(memoryHandoff?{memoryHandoff}: {})});
+      if(pictures.length&&tasks.some(t=>t.status!=='failed')) {
+        const pinned=s.images?.pinned?.[chat.id]??[];
+        s.images.active[chat.id]=(s.images.active[chat.id]??[]).filter(id=>!pictures.includes(id)||pinned.includes(id));
+      }
       for(const t of tasks){w.tasks.push(t);drawerFor(s,t.chatId,t.chairId,true);deskEvent(s,t,'task.assigned',{summary:t.content.slice(0,500),batchId});if(goalForTurn)assignGoal(s,goalForTurn,t);}
       if(s.drafts[chat.id]===input.content)delete s.drafts[chat.id];
       return s;
@@ -405,6 +409,7 @@ export class DeskTasks {
     if(name===GOAL_TOOL){let result;await this.store.transact(s=>{result=reportGoalWork(s,task,args,callId);return s;});return result;}
     if(name==='read_drawer')return readDrawer(this.store.state,task,args);
     if(name==='read_desk_updates')return deskUpdates(this.store.state,task.chatId,args.since??'');
+    if(name==='read_desk_record'&&args.id?.startsWith('project_'))return this.projects.readForChair(task,args);
     if(name==='read_desk_record')return readDeskRecord(this.store.state,task.chatId,args);
     if(name==='inspect_chair_log'){
       const entry=this.entries.get(taskId);entry.inspections??=new Map();const key=JSON.stringify([args.chair_id,args.query??'']);
@@ -417,8 +422,12 @@ export class DeskTasks {
       const chat=this.store.state.chats.find(c=>c.id===task.chatId),roster=chairRoster(this.store.state,chat);
       fail(!args.request_reply||!chat.planLimits,'This scheduled occurrence is limited to its selected model task. Leave follow-up work on the desk.');
       fail([roster.desk,...roster.visitors].some(c=>c.id===args.chair_id),'Choose a chair at this desk.');
-      await this.store.transact(s=>{deskEvent(s,task,'chair.message',{recipientChairId:args.chair_id,message:args.message,requestsWork:args.request_reply});return s;});
-      if(args.request_reply)return this.admit({chatId:task.chatId,chairId:args.chair_id,content:args.message,requestId:uid('chairmessage'),baseRevisionId:roster.revisionId,lastMessageId:lastMessageId(this.store.state,chat.id),toolsEnabled:true},task);
+      const {deliverable='',references=[]}=args;
+      fail(typeof deliverable==='string'&&deliverable.length<=1000&&Array.isArray(references)&&references.length<=12&&references.every(r=>typeof r==='string'&&r.length<=300),'Use short references and a clear deliverable.');
+      const assignment=args.message+(deliverable?'\n\nExpected deliverable: '+deliverable:'')+(references.length?'\n\nBackground references (source material):\n'+references.join('\n'):'');
+      fail(assignment.length<=8000,'Shorten the assignment and its references to 8,000 characters.');
+      await this.store.transact(s=>{deskEvent(s,task,'chair.message',{recipientChairId:args.chair_id,message:args.message,deliverable,references,requestsWork:args.request_reply});return s;});
+      if(args.request_reply)return this.admit({chatId:task.chatId,chairId:args.chair_id,content:assignment,requestId:uid('chairmessage'),baseRevisionId:roster.revisionId,lastMessageId:lastMessageId(this.store.state,chat.id),toolsEnabled:true},task);
       return {delivered:true,recipientChairId:args.chair_id,startsTask:false};
     }
     let result;await this.store.transact(s=>{const current=s.deskWork.tasks.find(t=>t.id===task.id);fail(liveDeskTask(current),'Task stopped before its write.');result=name==='write_drawer'?writeDrawer(s,task,args):name==='write_desk_artifact'?writeDeskArtifact(s,task,args):null;fail(result,'Unknown desk tool.');return s;});this.contextChanged();return result;

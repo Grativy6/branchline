@@ -1,6 +1,6 @@
 {
   "profile": "branchline.public-release-files/2",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "source": [
     ".gitattributes",
     ".gitignore",
@@ -591,7 +591,21 @@
     "RETURN-MAPS-AND-HATS.md",
     "server/material-scope.mjs",
     "tests/local-engine.test.mjs",
-    "tests/local-engine-browser.mjs"
+    "tests/local-engine-browser.mjs",
+    "PROJECT-WORK.md",
+    "public/project-panel.css",
+    "public/project-panel.js",
+    "server/project-state.mjs",
+    "server/projects.mjs",
+    "server/project-routes.mjs",
+    "server/project-git.mjs",
+    "server/project-sources.mjs",
+    "tools/project_source.py",
+    "tools/pypdf-6.21.1-py3-none-any.whl",
+    "tests/project-workflows.test.mjs",
+    "tests/project-fixtures.py",
+    "tests/project-native.mjs",
+    "tests/project-browser.mjs"
   ],
   "binary": [
     "public/agent-profiles/hearthline.json",
@@ -1076,7 +1090,17 @@
     "server/return-records.mjs",
     "server/return-map.mjs",
     "RETURN-MAPS-AND-HATS.md",
-    "server/material-scope.mjs"
+    "server/material-scope.mjs",
+    "PROJECT-WORK.md",
+    "public/project-panel.css",
+    "public/project-panel.js",
+    "server/project-state.mjs",
+    "server/projects.mjs",
+    "server/project-routes.mjs",
+    "server/project-git.mjs",
+    "server/project-sources.mjs",
+    "tools/project_source.py",
+    "tools/pypdf-6.21.1-py3-none-any.whl"
   ],
   "auditExceptions": [
     {

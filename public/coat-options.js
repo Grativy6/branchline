@@ -1,6 +1,15 @@
 // Current preferences live outside immutable instruction revisions.
 export const DEFAULT_COAT_OPTIONS = Object.freeze({color:null,thinking:false,thinkingContextCharacters:4000});
-export const STARTER_COLORS=Object.freeze({conversation:'#e6ba41',brainstorm:'#9c6ade',tutor:'#66a86d',assistant:'#5a8ed8',roleplay:'#ec4899',rival:'#e58a3b',redteam:'#d96363'});
+export const STARTER_COLORS = Object.freeze({
+  conversation: '#e6ba41',
+  brainstorm: '#9c6ade',
+  tutor: '#66a86d',
+  assistant: '#5a8ed8',
+  roleplay: '#ec4899',
+  rival: '#e58a3b',
+  redteam: '#d96363',
+  'game-designer': '#ff69b4',
+});
 export function coatPreferences(state,id){return Object.hasOwn(STARTER_COLORS,id)?{...DEFAULT_COAT_OPTIONS,color:STARTER_COLORS[id]}:state.coatOptions?.[id]??DEFAULT_COAT_OPTIONS;}
 export function checkCoatOptions(value){
   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!Object.hasOwn(DEFAULT_COAT_OPTIONS,k))

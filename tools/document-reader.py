@@ -1,5 +1,6 @@
 """Selected-byte extraction only; no document actions or external references."""
 import base64, io, json, sys, zipfile, xml.etree.ElementTree as ET
+sys.dont_write_bytecode=True
 sys.stdin.reconfigure(encoding='utf-8'); sys.stdout.reconfigure(encoding='utf-8')
 LIMIT=1000000
 def main():
@@ -8,6 +9,10 @@ def main():
  if not raw or len(raw)>10*1024*1024: raise ValueError('Choose a document up to 10 MiB.')
  kind=request['kind']; parts=[]; incomplete=False
  if kind=='pdf':
+  from pathlib import Path
+  sys.path.insert(0, str(Path(__file__).resolve().parent))
+  from project_source import pdf_reader
+  pdf_reader()
   import pypdf
   if pypdf.__version__!="6.21.1":raise ValueError("The qualified PDF reader version changed.")
   from pypdf import PdfReader

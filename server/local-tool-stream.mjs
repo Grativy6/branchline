@@ -21,7 +21,13 @@ export async function* streamLocalTools(endpoint, baseBody, tools, signal, maxRe
     metrics?.beginRound(round);
     const response = await request(endpoint, { method:'POST', headers:{'content-type':'application/json'}, redirect:'error', signal,
       body:JSON.stringify({ ...baseBody, messages, tools:tools.definitions.map(d=>({type:'function',function:d})), tool_choice:round===rounds?'none':'auto' }) });
-    if (!response.ok) { await response.body?.cancel(); throw new Error('The local model could not use the structured tool connection (HTTP ' + response.status + '). Turn Tools off for a text-only reply.'); }
+    if (!response.ok) {
+      const reader=response.body?.getReader?.();let detail='';
+      try{if(reader){const first=await reader.read();if(first.value)detail=new TextDecoder().decode(first.value.subarray(0,4096));}}finally{await reader?.cancel().catch(()=>{});}
+      if(/context.{0,30}(?:size|window|length|exceed)|n_ctx|prompt.{0,30}(?:too long|too large|exceed)/i.test(detail))
+        throw new Error('This local request and its tools exceed the model window. Choose a larger local window in Context or continue from a handoff.');
+      throw new Error('The local model could not use the structured tool connection (HTTP ' + response.status + '). Turn Tools off for a text-only reply.');
+    }
     const reasoning={};
     let buffer = '', text = '', bytes = 0, finish = null, done = false;
     const calls = new Map(), decoder = new TextDecoder();

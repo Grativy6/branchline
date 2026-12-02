@@ -9,6 +9,7 @@ import { installConversationCopy } from './conversation-copy.js';
 import { createChairScroll } from './chair-scroll.js';
 import { chairActions } from './roster-views.js';
 import {resourceSettings} from './resource-settings.js';
+import {createProjectUI} from './project-panel.js';
 import {workPanel,readWorkForm,commandRow,outputsPanel,hydrateOutputs,mountEditRegion} from './work-tools.js';
 import { createModelArchivePanel } from './model-archive-panel.js';
 import { activeModels } from './model-archives.js';
@@ -232,7 +233,7 @@ async function openContext(speaker) {
   speaker ||= carrySettings(chat).speaker;
   const status = await api.contextCarry(chat.id, speaker);
   if (speaker === carrySettings(chat).speaker){contextStatus = status;$('context-status').innerHTML=contextBar(status,false,carrySettings(chat).showCount);}
-  openDialog('Conversation context', contextDialog(state, chat, status, speaker), 'context-dialog');
+  openDialog('Conversation context', '<button type="button" class="quiet-button" data-action="project-context">Recorded input by chair</button>'+contextDialog(state, chat, status, speaker), 'context-dialog');
 }
 async function openContextSource(id, offset = 0) {
   const { chat } = selected(state);
@@ -398,6 +399,11 @@ async function openBlackboard(id=null) {
   const next=await api.state();pollEpoch++;state=next;render();
   openDialog('Blackboard',blackboardBrowser(state,selected(state).chat?.id,id),'settings-dialog blackboard-dialog');
 }
+const projectUI=createProjectUI({state:()=>state,selection:()=>selected(state),openDialog,closeDialog,reportError:error,
+  refresh:async()=>{pollEpoch++;state=await api.state();render();},
+  insertDraft:text=>{const input=$('message-input');input.setRangeText(text,input.selectionStart,input.selectionEnd,'end');input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();}});
+$('message-input').addEventListener('keydown',event=>{const input=event.currentTarget;
+  if(event.key==='Tab'&&/(?:^|\s)#file$/.test(input.value.slice(0,input.selectionStart))){event.preventDefault();input.setSelectionRange(input.selectionStart-5,input.selectionStart);void projectUI.open().catch(err=>error(err.message));}});
 let homeMarkup = '';
 function openDialog(title, content, className = '') {
   const hearthForm=$('hearth-message-form');
@@ -936,8 +942,8 @@ async function sendTurn(kind = 'send', requestedSpeaker = null) {
         request={key,options};replyRequests.set(chat.id,request);
       }
       const result=await api.deskTasks({chatId:chat.id,content,...request.options,toolsEnabled,...(attached?{selectedFile:{name:attached.name,base64:attached.base64}}:{})});
-      pendingDrafts.delete(chat.id);filePicker.clear(chat.id,attached);replyRequests.delete(chat.id);
-      if(selected(state).chat?.id===chat.id)$('message-input').value='';
+      filePicker.clear(chat.id,attached);replyRequests.delete(chat.id);
+      if(selected(state).chat?.id===chat.id&&$('message-input').value===content){pendingDrafts.delete(chat.id);$('message-input').value='';}
       pollEpoch++;state=await api.state();
       toast(result.failedTaskIds?.length?`${result.taskIds.length-result.failedTaskIds.length} tasks started · ${result.failedTaskIds.length} need attention in Activity`:result.taskIds.length===1?'Task started · follow it in Activity':`${result.taskIds.length} chair tasks admitted · follow them in Activity`);
       await deskUI.refresh();
@@ -960,6 +966,9 @@ document.addEventListener('click', safe(async event => {
   const target = event.target.closest('[data-action]');
   if (!target || !state) return;
   const { action, id } = target.dataset;
+  if(action==='project-open'){await beforeNavigation();return projectUI.open();}
+  if(action==='project-context')return projectUI.context();
+  if(action==='project-checks'){await beforeNavigation();return projectUI.open('Checks');}
   if(await returnUI.click(action,id,target))return;
   if (action === 'sketch-access') { await harnessEditor.persist(); closeDialog(); return sketchBook.openAccess(); }
   if (action === 'message-image') { const message=conversationMessage(state,id);if(!message)throw new Error('That saved message is unavailable.');await beforeNavigation();closeDialog();return easel.open({prompt:message.content}); }

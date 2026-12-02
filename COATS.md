@@ -110,7 +110,7 @@ are not included. The short welcome tour includes Coats and Settings; replay it 
 
 ## Color and Thinking Coat
 
-Starter Coats have fixed colors and stay locked. Duplicate a starter to make your own editable Coat. Conversation is gold, Brainstorm purple, Tutor green, Assistant blue, Roleplay pink, Rival orange and Red team red.
+Starter Coats have fixed colors and stay locked. Duplicate a starter to make your own editable Coat. Conversation is gold, Brainstorm purple, Tutor green, Assistant blue, Roleplay pink, Rival orange, Red team red and Game Designer hot pink.
 
 Select Color opens a color picker and optional Thinking Coat setting. A color tints that Coat’s authored cards, including earlier replies and model task requests; it does not change their recorded instructions. Default color restores the normal appearance.
 

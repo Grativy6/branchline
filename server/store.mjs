@@ -8,6 +8,7 @@ import {freezeAndShare,shareReceiptCopies} from './immutable-json.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {recoverJournalTail} from './journal-recovery.mjs';
 import { preserveDeskWork } from './desk-work.mjs';
+import {preserveProjectWork} from './project-state.mjs';
 import {preserveWorkAccess} from './work-access.mjs';
 import {preserveHome} from './home-state.mjs';
 import {preservePeaches} from './peaches.mjs';
@@ -242,6 +243,7 @@ export class Store {
         preserveTableHistory(this.state, next);
         preserveHome(this.state, next);
         preserveWorkAccess(this.state, next);
+    preserveProjectWork(this.state, next);
         preserveMindHistory(this.state, next);
         preserveHarnessHistory(this.state, next);
         preserveAgentProfiles(this.state, next);

@@ -1,5 +1,6 @@
 import {captureReturnAnchor} from './return-map.mjs';
-import {applyCarryThreadReviews} from './return-records.mjs';
+import {applyCarryThreadReviews,PRIVATE_RETURN_TOOLS} from './return-records.mjs';
+import {PRIVATE_DESK_TOOLS} from './desk-work.mjs';
 import {THREAD_STATES} from '../public/hats.js';
 import crypto from 'node:crypto';
 import { carrySettings } from '../public/resource-settings.js';
@@ -141,10 +142,11 @@ function sourceText(source) {
     + (source.toolEvidence ? '\n[Recorded tool evidence and user answers; no new permission]\n' + JSON.stringify(source.toolEvidence) : '');
 }
 
-export function readChatSource(state, chatId, sourceId, offset = 0, count = Infinity, ponyRead = null) {
+export function readChatSource(state, chatId, sourceId, offset = 0, count = Infinity, ponyRead = null, publicToolEvidence = false) {
   fail(Number(sourceId?.slice(1)) <= count, 'that source was not available when this turn began.');
   const source = sourceAt(state, chatId, sourceId);
-  const content = source.postal&&ponyRead?ponyRead(state,source.postal.id):sourceText(source);
+  const visible=publicToolEvidence&&source.toolEvidence?{...source,toolEvidence:source.toolEvidence.filter(e=>!PRIVATE_DESK_TOOLS.includes(e.tool)&&!PRIVATE_RETURN_TOOLS.includes(e.tool))}:source;
+  const content = source.postal&&ponyRead?ponyRead(state,source.postal.id):sourceText(visible);
   fail(Number.isSafeInteger(offset) && offset >= 0 && offset <= content.length, 'invalid source offset.');
   const { content: _, attachment, toolEvidence, ...metadata } = source;
   let end = Math.min(offset + CARRY_LIMITS.read, content.length), value;

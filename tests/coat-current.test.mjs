@@ -15,6 +15,24 @@ const content=(instructions,name='Builder')=>({name,description:'A reusable Coat
 async function createCoat(f){await f.command('harness.create',{content:content('ORIGINAL_COAT')});const h=f.app.store.state.customHarnesses.at(-1);return {id:h.id,version:1};}
 async function wear(f,ref,visitor=false){const r=f.app.store.state.chats[0].seating,c=visitor?r.visitors[0]:r.desk;await f.command('table.roster.chair',{chatId:f.chatId,baseRevisionId:r.revisionId,chairId:c.id,modelId:c.modelId,personalId:c.personalId,name:c.name,coat:ref});}
 
+test('a chair can wear the built-in Game Designer and ask peers to work', async () => {
+  const f = await fixture({ hold: false });
+  try {
+    const ref = { id: 'game-designer', version: 1 };
+    const starter = findHarness(ref);
+    assert.equal(starter?.name, 'Game Designer');
+    await wear(f, ref);
+    await f.app.deskTasks.admit({ ...input(f, '@hearthline Design a small game.'), toolsEnabled: true });
+    await until(() => f.app.store.state.deskWork.tasks[0]?.status === 'completed', 'Game Designer turn');
+    const { messages, tools } = f.requests[0].body;
+    assert.ok(messages.some(m => m.role === 'system' && typeof m.content === 'string' && m.content.includes(starter.instructions)));
+    assert.ok(tools.some(tool => tool.function.name === 'send_chair_message'));
+    assert.deepEqual(f.app.store.state.exchanges[0].harness.ref, ref);
+  } finally {
+    await f.close();
+  }
+});
+
 test('one current Coat appears in controls; old selected chairs and continuity follow its edits',async()=>{
   const f=await fixture();try{
     const ref=await createCoat(f);await wear(f,ref);await wear(f,ref,true);

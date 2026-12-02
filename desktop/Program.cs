@@ -174,10 +174,10 @@ internal sealed class PreviewWindow : Form
                     if (e.WebMessageAsJson.Length > 256) return;
                     using var value = JsonDocument.Parse(e.WebMessageAsJson);
                     string? messageType = value.RootElement.GetProperty("type").GetString();
-                    if (messageType == "local-model-folder") {
-                        using var picker = new FolderBrowserDialog { Description = "Choose a folder containing your local models", UseDescriptionForTitle = true, ShowNewFolderButton = false };
+                    if (messageType is "local-model-folder" or "project-folder") {
+                        using var picker = new FolderBrowserDialog { Description = messageType == "project-folder" ? "Choose a project folder" : "Choose a folder containing your local models", UseDescriptionForTitle = true, ShowNewFolderButton = messageType == "project-folder" };
                         string? selected = picker.ShowDialog(this) == DialogResult.OK ? picker.SelectedPath : null;
-                        web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "local-model-folder", path = selected }));
+                        web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = messageType, path = selected }));
                         return;
                     }
                     if (messageType != "appearance") return;

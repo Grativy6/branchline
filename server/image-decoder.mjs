@@ -9,7 +9,7 @@ const chunks = []; let size = 0;
 try {
   for await (const chunk of process.stdin) {
     size += chunk.length;
-    if (size > 10 * 1024 * 1024) throw new Error('Picture exceeds 10 MiB.');
+    if (size > 64 * 1024 * 1024) throw new Error('Picture exceeds 64 MiB.');
     chunks.push(chunk);
   }
   const bytes = Buffer.concat(chunks);

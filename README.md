@@ -1,8 +1,12 @@
-# Branchline 1.2
+# Branchline 1.2.1
 
 A local home for conversations, ideas and shared work with AI. Keep your desks, branches and history while choosing the models you work with.
 
-[Download Branchline 1.2 for Windows](https://github.com/Grativy6/branchline/releases/tag/v1.2.0) or start with [START-HERE.md](START-HERE.md). The normal installer includes stock Qwen3.5-4B. It needs no Branchline account or purchased stamp. This is an unsigned Windows x64 application.
+[Download Branchline 1.2.1 for Windows](https://github.com/Grativy6/branchline/releases/tag/v1.2.1) or start with [START-HERE.md](START-HERE.md). The normal installer includes stock Qwen3.5-4B. It needs no Branchline account or purchased stamp. This is an unsigned Windows x64 application.
+
+## Project work in 1.2.1
+
+Choose **Desk options (…) → Open project**. Give the crew a project folder, insert exact file references, run and rerun checks, inspect or undo chair edits, and hand a peer a specific deliverable. Large originals and ZIP members can be read in place. The context cloud shows what each chair received. GitHub actions keep checkout, changes and submission together. **Game Designer** is a built-in starter Coat. [Project workflow guide](PROJECT-WORK.md).
 
 ## New in 1.2: return maps, Hats and desk MEMORY
 
@@ -87,7 +91,7 @@ The Windows binary payload keeps hash-pinned Node, Python, Codex, dependency and
 
 ```powershell
 pwsh -File scripts/Build-Preview.ps1 -RuntimeFolder C:\BuildInputs\Branchline -WithModel
-pwsh -File scripts/Build-Installer.ps1 -PackageFolder releases/Branchline-v1.2.0-Windows-x64 -InputFolder C:\BuildInputs\Prerequisites -Compiler C:\BuildTools\Inno\ISCC.exe -OutputFolder releases/Installer
+pwsh -File scripts/Build-Installer.ps1 -PackageFolder releases/Branchline-v1.2.1-Windows-x64 -InputFolder C:\BuildInputs\Prerequisites -Compiler C:\BuildTools\Inno\ISCC.exe -OutputFolder releases/Installer
 ```
 
 The installer inputs and their hashes are in `provenance/installer-inputs.json`. Existing outputs are never merged by the build scripts. The native-library source companion accompanies the binary downloads. No personal workspace, account credential, Home selection, private memory or trained adapter is part of this release.

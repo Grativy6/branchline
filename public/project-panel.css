@@ -1,0 +1,12 @@
+.project-tabs,.project-row,.project-grant{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+.project-tabs{margin-bottom:1rem;border-bottom:1px solid var(--line,#d6ddd8);padding-bottom:.6rem}
+.project-tabs [aria-pressed="true"]{background:var(--accent-soft,#e0ece7);font-weight:650}
+.project-row,.project-grant{padding:.45rem 0;border-bottom:1px solid var(--line,#d6ddd8)}
+.project-row>span,.project-grant>span{flex:1;min-width:9rem;overflow-wrap:anywhere}
+.project-dialog small{display:block;overflow-wrap:anywhere}
+.project-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:22rem;overflow:auto}
+.project-dialog form{display:grid;gap:.65rem;margin:.6rem 0}
+.project-dialog fieldset{min-width:0}
+.project-dialog label{overflow-wrap:anywhere}
+.project-dialog summary{cursor:pointer}
+.project-dialog details{margin:.5rem 0}

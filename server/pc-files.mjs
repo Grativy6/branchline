@@ -5,6 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { pcSettings, pcDestination, assertPcCurrent, assertPcDisclosure, appendPcSettings, recordPcExposure, recordPcArtifact, pcUnder, PC_TOOLS } from './pc-permissions.mjs';
 import { digest } from './integrity.mjs';
+import {projectRecord} from './project-state.mjs';
 import {protectedPcPaths} from './runtime-paths.mjs';
 
 const uid=()=>crypto.randomUUID().replaceAll('-','');
@@ -25,10 +26,10 @@ export class PcFiles {
       let final,committed=false,problem=null,bytes=0,closed=false,handling=Promise.resolve();
       const stop=()=>{if(!committed){child.stdin.end();child.kill();}};
       signal?.addEventListener('abort',stop,{once:true});
-      const timer=setTimeout(()=>{problem=new Error(committed?'The file helper timed out after commit began. Inspect the recovery record before retrying.':'The file operation timed out.');child.kill();},20000);
+      const timer=['snapshot','project-map'].includes(request.mode)?null:setTimeout(()=>{problem=new Error(committed?'The file helper timed out after commit began. Inspect the recovery record before retrying.':'The file operation timed out.');child.kill();},20000);
       const lines=readline.createInterface({input:child.stdout});
       lines.on('line',line=>{handling=handling.then(async()=>{
-        bytes+=Buffer.byteLength(line);fail(bytes<=2*1024*1024,'File helper output exceeded its bound.');
+        bytes+=Buffer.byteLength(line);fail(bytes<=(request.mode==='project-map'?8:2)*1024*1024,'File helper output exceeded its bound.');
         const value=JSON.parse(line);
         if(value.prepared===true){signal?.throwIfAborted();await beforeCommit(value);signal?.throwIfAborted();committed=true;child.stdin.end('COMMIT\n');}
         else {fail(!final,'Unexpected repeated helper result.');final=value;}
@@ -47,14 +48,16 @@ export class PcFiles {
     const previous=pcSettings(this.store.state);fail((previous?.id??null)===input.baseRevision,'Settings changed. Reopen Agents.');
     const snapshot={id:uid(),at:new Date().toISOString(),workspaceId:this.store.workspaceId,workspacePath:this.store.dataDir,read:input.read,write:input.write,roots:[],denied:[],protectedPaths:[...this.protectedPaths],...(input.nav?{nav:structuredClone(input.nav)}:{})};
     for(const r of input.roots){
-      fail(exact(r,['id','path','label','write','modelIds','modelSnapshots',...(Object.hasOwn(r,'frontDoor')?['frontDoor']:[])])&&(!Object.hasOwn(r,'frontDoor')||typeof r.frontDoor==='boolean')&&typeof r.label==='string'&&r.label.trim()&&r.label.length<=100&&typeof r.write==='boolean'&&Array.isArray(r.modelIds)&&Array.isArray(r.modelSnapshots),'Invalid folder entry.');
+      fail(exact(r,['id','path','label','write','modelIds','modelSnapshots',...(Object.hasOwn(r,'frontDoor')?['frontDoor']:[]),...(Object.hasOwn(r,'writeModelIds')?['writeModelIds']:[])])&&(!Object.hasOwn(r,'frontDoor')||typeof r.frontDoor==='boolean')&&typeof r.label==='string'&&r.label.trim()&&r.label.length<=100&&typeof r.write==='boolean'&&Array.isArray(r.modelIds)&&Array.isArray(r.modelSnapshots),'Invalid folder entry.');
       if(!input.read&&!input.nav?.enabled&&!this.store.state.pcAccess?.settings.some(s=>s.nav?.enabled)){const old=previous?.roots.find(x=>x.id===r.id);if(old)snapshot.roots.push({...old,write:false,destinations:[]});continue;}
       const metadata=await this.native({mode:r.frontDoor?'inspect-nav':'inspect',path:r.path,directory:true});
       fail(!this.protectedPaths.some(p=>pcUnder(metadata.path,p)),'App data, credentials and runtime files cannot be granted.');
       const destinations=r.modelIds.map(id=>{const m=this.store.state.models.find(m=>m.id===id);fail(m,'Choose an existing connection.');return pcDestination(m);});
       fail(digest(destinations)===digest(r.modelSnapshots),'A reviewed model connection changed. Reopen Agents before granting access.');
       const old=previous?.roots.find(x=>x.id===r.id);fail(!r.id||old&&old.path===metadata.path&&old.identity===metadata.identity,'A moved/replaced root needs a new folder entry.');
-      snapshot.roots.push({id:r.id||uid(),...metadata,label:r.label.trim(),write:r.write&&input.write&&!r.frontDoor,destinations,...(r.frontDoor?{frontDoor:true}:{})});
+      const writers=r.writeModelIds ?? (old?.writeDestinations ? old.writeDestinations.map(d=>d.id).filter(id=>r.modelIds.includes(id)):null);
+      if(writers!==null)fail(Array.isArray(writers)&&writers.every(id=>r.modelIds.includes(id)),'Writers must be selected model connections.');
+      snapshot.roots.push({...(writers!==null?{writeDestinations:destinations.filter(d=>writers.includes(d.id))}:{}),id:r.id||uid(),...metadata,label:r.label.trim(),write:r.write&&input.write&&!r.frontDoor,destinations,...(r.frontDoor?{frontDoor:true}:{})});
     }
     for(const d of input.denied){
       fail(exact(d,['id','path','directory'])&&typeof d.directory==='boolean','Invalid excluded location.');
@@ -66,6 +69,7 @@ export class PcFiles {
     fail(digest([...removed].sort())===digest([...input.removeDenied].sort()),'Confirm each removed exclusion explicitly.');
     await this.store.transact(state=>{appendPcSettings(state,snapshot,input.baseRevision);return state;});
     this.active?.cancel.abort();
+    await this.onConfigured?.();
     return this.status();
   }
   async invoke(name,args,{contract,model,handoff,signal,guard,prepared,onWait=()=>{}}) {
@@ -84,9 +88,10 @@ export class PcFiles {
     try {
       const {root,settings}=current();
       fail(typeof args.path==='string'&&args.path.length<=180,'Use a bounded relative path.');
+      args={...args,path:args.path.replaceAll('/','\\')};
       fail(!args.path||args.path.split('\\').every(p=>p&&p!=='.'&&p!=='..'&&!/[<>:"/|?*\x00-\x1f]/.test(p)&&!/[. ]$/.test(p)),'Use an ordinary relative path inside the folder.');
       const request={mode:{list_pc_files:'list',read_pc_text:'read',search_pc_text:'search',create_pc_text:'create',edit_pc_text:'replace'}[name],root:root.path,rootIdentity:root.identity,path:args.path,
-        denied:[...settings.denied,...this.protectedPaths.map(path=>({path}))],offset:args.offset,query:args.query,text:args.text,oldText:args.old_text,sha256:args.sha256,identity:args.identity,operationId,recovery:this.recovery};
+        denied:[...settings.denied,...this.protectedPaths.map(path=>({path}))],offset:args.offset,query:args.query,text:args.text,oldText:args.old_text,sha256:args.sha256,identity:args.identity,operationId,keepRevision:true,recovery:this.recovery};
       if(write){
         fail(typeof args.text==='string'&&Buffer.byteLength(args.text)<=8000,'Use at most 8 KiB of replacement text.');
         await fs.mkdir(this.recovery,{recursive:true});
@@ -95,10 +100,16 @@ export class PcFiles {
         request.recovery=await fs.realpath(this.recovery);
       }
       const exposure={chatId:handoff.scope.chatId,taskId:handoff.taskId,root,path:path.win32.join(root.path,args.path)};
-      const value=await this.native(request,{signal,beforeCommit:async info=>{current();await this.store.transact(state=>{current();recordPcExposure(state,exposure);return state;});await prepared({...info,operationId,root:root.id,path:args.path});current();}});
+      let baseHash=null;
+      const value=await this.native(request,{signal,beforeCommit:async info=>{baseHash=info.before??null;current();await this.store.transact(state=>{current();recordPcExposure(state,exposure);return state;});await prepared({...info,operationId,root:root.id,path:args.path});current();}});
       if(!write)current();
       await this.store.transact(state=>{
-        if(write)recordPcArtifact(state,{chatId:handoff.scope.chatId,identity:value.identity,sha256:value.sha256});
+        if(write){
+          recordPcArtifact(state,{chatId:handoff.scope.chatId,identity:value.identity,sha256:value.sha256});
+          const task=state.deskWork?.tasks.find(t=>t.exchangeId===handoff.taskId||t.id===handoff.taskId||t.id===contract.desk?.taskId);
+          projectRecord(state,handoff.scope.chatId,'edit',{operationId,folderId:root.id,folderIdentity:root.identity,path:args.path,identity:value.identity,
+            before:baseHash,after:value.sha256,created:!baseHash,taskId:handoff.taskId,chairId:task?.chairId??null,author:task?.selection.displayName??model.name});
+        }
         else {
           current();recordPcExposure(state,exposure);
           const sources=(state.pcAccess?.artifacts??[]).filter(a=>a.identity===value.identity&&a.sha256===value.sha256).flatMap(a=>a.sources);
