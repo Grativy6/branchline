@@ -1,4 +1,5 @@
-import {recordReturnSupply,returnMap,readReturnSource,searchReturnSources} from './return-map.mjs';
+import {recordReturnSupply} from './return-map.mjs';
+import {returnInspection} from './return-inspection.mjs';
 import {assertPcDisclosure} from './pc-permissions.mjs';
 import { ResourceMeters, UsageAccumulator } from './resource-meters.mjs';
 import { taskInput } from '../public/desk-input.js';
@@ -155,7 +156,7 @@ export async function createApp({
   const codex = modelOptions.codex ?? new CodexProvider({ accountDir: codexAccountDir });
   const openai=modelOptions.openai??new OpenAIProvider({onUsage:async usage=>{await fs.appendFile(path.join(dataDir,'api-usage.jsonl'),JSON.stringify({at:new Date().toISOString(),...usage})+'\n');}});
   const ponyMail=new PonyMail(store,{changed:()=>contextStatusCache.clear()});
-  modelOptions = { ...modelOptions, codex, openai, imageStore, localRunner, ponyRead:(s,id)=>ponyMail.readText(s,id), ponyAssert:(s,chatId,model)=>ponyMail.assertDisclosure(s,chatId,model) };
+  modelOptions = { ...modelOptions, codex, openai, imageStore, localRunner, arrivalStore:store, ponyRead:(s,id)=>ponyMail.readText(s,id), ponyAssert:(s,chatId,model)=>ponyMail.assertDisclosure(s,chatId,model) };
   store.ponyMail=ponyMail;
   const reflections = new ReflectionManager(store, modelOptions);
   const contextStatusCache = new Map();
@@ -503,8 +504,7 @@ export async function createApp({
         if(!operation)throw new Error('Unknown Dream action.');
         const result=await operation();return json(response,200,{result:result??null,state:structuredClone(store.state)});
       }
-      if(method==='GET'&&url.pathname==='/api/return-map'){const chatId=url.searchParams.get('chatId'),chairId=url.searchParams.get('chairId'),chat=store.state.chats.find(c=>c.id===chatId);if(!chat)throw new Error('Conversation not found.');const roster=chairRoster(store.state,chat),chair=[roster.desk,...roster.visitors].find(c=>c.id===chairId)??roster.desk;const selection={chairId:chair.id,chairSnapshot:chair};return json(response,200,{map:returnMap(store.state,chatId,selection),search:searchReturnSources(store.state,chatId,selection,{query:url.searchParams.get('query')??'',offset:Number(url.searchParams.get('offset')??0)},true)});}
-      if(method==='GET'&&url.pathname==='/api/return-source')return json(response,200,readReturnSource(store.state,url.searchParams.get('chatId'),null,{source:url.searchParams.get('source'),offset:Number(url.searchParams.get('offset')??0)},{human:true}));
+      if(method==='GET'&&['/api/return-map','/api/return-source'].includes(url.pathname))return json(response,200,await returnInspection(store,url,projects));
       if(method==='GET'&&url.pathname==='/api/activity')return json(response,200,{rows:activity(),sequence:store.sequence,scope:'This Branchline app · all desks'});
       if(method==='POST'&&url.pathname==='/api/desk/tasks'){
         const input=await readBody(request,2*1024*1024);

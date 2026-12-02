@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {chromium} from 'playwright-core';
+import {fixture,input,until} from './desk-helpers.mjs';
+
+const f=await fixture({hold:false});
+await new Promise(resolve=>f.app.listen(0,'127.0.0.1',resolve));
+const browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+const context=await browser.newContext({viewport:{width:1120,height:800},permissions:['clipboard-read','clipboard-write']});
+const page=await context.newPage(),errors=[];
+page.on('pageerror',err=>errors.push(String(err)));
+const action=(name)=>page.getByRole('button',{name,exact:true});
+const close=()=>action('Close dialog').click();
+async function open(){
+  await page.getByLabel('Desk options',{exact:true}).click();
+  await action('Return map & sources').click();
+  await page.getByRole('heading',{name:'Orientation',exact:true}).waitFor();
+}
+try{
+  await page.goto('http://127.0.0.1:'+f.app.address().port+'/#session='+f.app.sessionToken);
+  await page.locator('#tour-skip').check();await page.locator('#tour-next').click();
+  await page.locator('[data-action="select-chat"][data-id="'+f.chatId+'"]').click();
+  await open();
+  assert.deepEqual(await page.locator('.arrival-section h3').allTextContents(),['Name','Orientation','Desk','Receipts']);
+  await action('Set next move').click();
+  await page.getByLabel('Chosen next move').fill('Play the saved version before adding another layer.');
+  await page.getByLabel('Why',{exact:true}).fill('The previous check only read the source.');
+  await page.getByText('Attribution and source',{exact:true}).click();
+  await page.getByLabel('Suggested by').fill('Prompter');
+  await page.getByLabel('Original suggestion').fill('Build a new level and run the game.');
+  await action('Save decision').click();await action('Decision record').click();
+  await page.getByRole('heading',{name:'Decision for this chair',exact:true}).waitFor();
+  assert.equal(await page.getByText('Build a new level and run the game.',{exact:true}).isVisible(),true);
+  await action('Back').click();await action('Open desk map').click();await action('Back').click();
+  assert.equal(f.requests.length,0);
+  await action('Set next move').click();await action('Copy decision to another branch').click();
+  await page.getByRole('heading',{name:'Decision copied'}).waitFor();await close();
+  await f.app.deskTasks.admit(input(f,'Where should we pick up?'));
+  await until(()=>f.app.store.state.deskWork.tasks[0].status==='completed','reply');
+  await open();await action('Recorded input').click();
+  await page.getByRole('button',{name:/Dispatched · completed/}).click();
+  await action('Exact messages and roles').click();
+  await page.getByRole('heading',{name:'Exact recorded input'}).waitFor();
+  assert((await page.locator('#dialog').textContent()).includes('Play the saved version'));
+  await close();
+  await f.command('root.create',{name:'Second workshop',mode:'personal'});
+  const target=f.app.store.state.chats.at(-1);
+  await page.reload();await page.locator('[data-action="select-chat"][data-id="'+target.id+'"]').click();
+  await open();await action('Set next move').click();await action('Paste carried decision').click();
+  await page.getByRole('heading',{name:'Review carried decision'}).waitFor();
+  assert.equal(await page.getByLabel('Chosen next move').inputValue(),'Play the saved version before adding another layer.');
+  assert(!f.app.store.state.returnRecords.events.some(e=>e.chatId===target.id && e.kind==='workshop.decision'));
+  await action('Save decision').click();await action('Decision record').click();
+  await page.getByRole('heading',{name:'Decision for this chair',exact:true}).waitFor();
+  assert((await page.locator('#dialog .return-text').textContent()).includes('carriedFrom'));
+  await action('Back').click();await page.getByRole('heading',{name:'Orientation',exact:true}).waitFor();
+  await fs.mkdir('.test-output',{recursive:true});await page.screenshot({path:'.test-output/workshop-arrival.png'});
+  assert.deepEqual(errors,[]);
+  console.log('PASS · next map, human decision, source, desk, frozen input, exact roles and explicit adoption in another branch');
+}finally{await browser.close();await f.close();}

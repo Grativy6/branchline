@@ -165,11 +165,25 @@ export class Projects {
     const job=this.work.runSaved(cmd,{chatId,taskId:'user_'+requestId,settingsId:work.id,operator:true,signal:controller.signal,guard,prepared:async()=>{},requestId,previous}).finally(()=>this.runs.delete(key));
     job.controller=controller;this.runs.set(key,job);return job;
   }
+  async savedEditText(edit,side){
+    need(['before','after'].includes(side) && /^[a-f0-9]{32}$/.test(edit.operationId),'Choose a recorded edit revision.');
+    if(side==='before' && !edit.before)return '';
+    const file=path.join(this.pc.recovery,edit.operationId+(side==='before'?'.original':'.after'));
+    const bytes=await fs.readFile(file);
+    need(crypto.createHash('sha256').update(bytes).digest('hex')===edit[side],'Recovery revision changed.');
+    return bytes.toString('utf8');
+  }
+  async editPassage(row,side,offset=0){
+    need(row.kind==='project_edit' && ['before','after'].includes(side) && row.record[side],'This edit has no such saved revision.');
+    need(Number.isSafeInteger(offset)&&offset>=0,'Choose a valid character offset.');
+    const body=await this.savedEditText(row.record,side);
+    return {source:row.source,title:row.title,revision:row.record[side],edition:side,offset,text:body.slice(offset,offset+6000),
+      nextOffset:offset+6000<body.length?offset+6000:null,totalCharacters:body.length};
+  }
   async editReview(chatId,id){
     const edit=projectRows(this.store.state,chatId,'edit').find(r=>r.id===id);
     need(edit&&edit.folderId===this.folder(chatId)?.root.id,'Select a change in the open project.');
-    const read=async(suffix,hash)=>{const bytes=await fs.readFile(path.join(this.pc.recovery,edit.operationId+suffix));need(crypto.createHash('sha256').update(bytes).digest('hex')===hash,'Recovery revision changed.');return bytes.toString('utf8');};
-    const before=edit.before?await read('.original',edit.before):'',after=await read('.after',edit.after);
+    const before=await this.savedEditText(edit,'before'),after=await this.savedEditText(edit,'after');
     let current=null;try{current=await this.pc.native(this.request(chatId,'fingerprint',edit.path));}catch{}
     return {edit,diff:diffLines(before,after),current,canUndo:!!this.folder(chatId)?.root.write&&current?.sha256===edit.after&&current?.identity===edit.identity&&!projectRows(this.store.state,chatId,'undo').some(u=>u.editId===id&&u.status==='restored')};
   }

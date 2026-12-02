@@ -50,3 +50,6 @@ Existing personal-memory profiles and their MEMORY.md synchronization are unchan
 Backend checks cover attribution, independent copies, branch uniqueness, writer choices, conflict retention, original-source reading, correction routes, per-chair supply markers, handoff review/activation and old tool-contract compatibility. Browser checks use a synthetic local provider and inspect the actual controls and persistence. These checks do not claim model-quality improvements or new training results.
 
 The scale fixture compares 6,000 and 60,000 short saved messages over a synthetic 365-day span with fixed current drawer/artifact/thread records. It measures map size, source lookup, save and reopen time. Larger tool payloads and different workloads can behave differently; this is not a universal year-long performance certification.
+## The chair’s arrival map
+
+Open **Desk options (…) → Return map & sources**. The first page gives the addressed chair its name and Hat, effective Coat, branch assignment and evidence. The desk’s detailed return map and source search sit behind that first page. **Recorded input** opens the original messages for a particular chair and turn, including the observed dispatch and outcome. [Controls and a handoff walkthrough](public/how-to.md)

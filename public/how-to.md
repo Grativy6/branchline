@@ -2,6 +2,15 @@
 
 Open this guide from the desk’s **… → How-to guide**, or **Settings → About & licences → How-to guide**.
 
+## Pick up a handoff
+
+1. Open **Desk options (…) → Return map & sources**. Choose the chair. **Next map** shows its name and Hat, its effective Coat, its current work, and receipts. **Character history** opens Hat notes. **Open desk map** opens its drawer, unresolved work and changes since its last completed turn.
+2. To leave a specific next move, choose **Set next move**. Select this branch, the current goal, or a running assignment. Write what you chose and, if useful, why or when to stop. **Attribution and source** preserves a suggestion separately from your decision. For a correction, edit the same scope. **Retire this decision** ends its use and keeps its earlier record.
+3. **Browse receipts** searches permitted sources by words, author, type and UTC date. Open a project check to see its exact tested file hashes. An available saved original opens from its receipt. For a chair edit, **Before this edit** and **After this edit** reopen its saved text and hash. A prepared handoff appears separately until used.
+4. Open **Recorded input**, choose a turn, then **Exact messages and roles** to see the saved request. The delivery label reports the evidence for dispatch and the exchange outcome. From an older reply, its gear → **Details → Recorded input for this reply** opens that same record. Earlier builds keep their original input format.
+
+The short Hat intro, effective Coat, current decision and pinned messages can reach a chair with Tools off. Tools on lets it follow a source for more. Opening the inspector or assembling the map uses no model turn. To take a decision to another branch, use **Set next move → Copy decision to another branch**, then **Paste carried decision**, review its wording, choose its new scope and save.
+
 ## Choose a Hat
 
 1. Open **Settings → Memories & Hats → New Hat**. Give it a name and a short introduction.

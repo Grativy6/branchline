@@ -1,5 +1,11 @@
 # Branchline release notes
 
+## 1.2.2 — 2 December 2026
+
+- **Next map** gives a returning chair its Hat history, Coat orientation, desk assignment and routes to receipts. Branchline assembles the map locally for the ordinary model call.
+- **Set next move** records your chosen action, reason and stopping condition for a chair. You can carry a decision into another branch and choose its new scope.
+- **Recorded input** opens the saved messages and roles for a specific reply. Project receipts distinguish the file that passed a check from a later edit and reopen saved originals. [How to use the arrival map](public/how-to.md)
+
 ## 1.2.1 — 2 December 2026
 
 - Ten project workflows for one person and an AI crew. Open a project, select exact file references, read larger originals and archive members, and run checks tied to file revisions.

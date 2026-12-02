@@ -1,4 +1,8 @@
-# Verification for Branchline 1.2.1
+# Verification for Branchline 1.2.2
+
+The reviewed arrival-map build passed 162 backend checks. Browser tests exercised the map, a chair’s recorded input, and carrying a decision into a second branch. In a separate Windows rehearsal, a check ran on file A, a chair saved B, and an external edit produced C. Opening the receipt still returned tested A and the saved before/after texts. With Tools off, the bundled Qwen picked up two different work modes in one call per turn. One reply gave an incorrect stopping count despite receiving the chosen value. See the installer verification asset for the public Windows package.
+
+## Project workflows in 1.2.1
 
 The project suite exercises native Windows file grants, exact file references, reading real PDF/DOCX fixtures, a 95,421,628-byte ZIP, a 256 MiB text original, and a 32 MiB or larger picture with a smaller model view. It checks a failing and passing build against their recorded source revisions, a file changed during a check, chair-attributed edits, exact Undo and conflict preservation. Verified workspace backup and recovery include project materials.
 

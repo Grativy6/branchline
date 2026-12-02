@@ -1,12 +1,8 @@
 import {deskMemory,memoryChoice} from '../public/hats.js';
 import {conversationMaterialScopes,mergeMaterialScopes,checkMaterialScope} from './material-scope.mjs';
 import {RETURN_TOOLS,executeReturnWrite,returnEvent,proposeDeskMemory} from './return-records.mjs';
-import {returnMap,suppliedMap,readReturnSource,resolveReturnSource,searchReturnSources} from './return-map.mjs';
-import {assertPcDisclosure} from './pc-permissions.mjs';
-import {assertHomeDisclosure} from './home-state.mjs';
-import {assertContextDisclosure} from './personal-context.mjs';
-import {assertSketchDisclosure} from './sketches.mjs';
-import {assertAgentDisclosure} from './agent-profiles.mjs';
+import {returnMap,suppliedMap,readReturnSource,resolveReturnSource,searchReturnSources,chairSourceOptions,assertReturnDisclosure} from './return-map.mjs';
+import {recordProjectDisclosure} from './project-return.mjs';
 import { MAIL_TOOLS } from './pony-mail-state.mjs';
 import crypto from 'node:crypto';
 import { noteSettings } from '../public/reasoning-notes-settings.js';
@@ -392,13 +388,31 @@ export class DeskTasks {
   }
   async call(taskId,name,args,callId=null){
     const task=this.store.state.deskWork?.tasks.find(t=>t.id===taskId);fail(task&&this.entries.has(taskId)&&liveDeskTask(task),'This chair task is no longer active.');
-    if(name==='read_return_map')return {map:suppliedMap(returnMap(this.store.state,task.chatId,task.selection)),index:searchReturnSources(this.store.state,task.chatId,task.selection,args)};
-    const sourceOptions={disclosure:(origin,row)=>{const s=this.store.state;assertPcDisclosure(s,origin,task.model,this.store.workspaceId,this.store.dataDir);assertHomeDisclosure(s,origin,task.model,this.store.workspaceId,this.store.dataDir);assertContextDisclosure(s,origin,task.model);assertSketchDisclosure(s,origin,task.model,this.store.workspaceId);assertAgentDisclosure(s,origin,task.model,row.record?.speaker??null,'reply');}};
+    const sourceOptions=chairSourceOptions(this.store.state,this.store,task.model);
+    if(name==='read_return_map'){
+      let result;
+      await this.store.transact(s=>{
+        assertReturnDisclosure(s,task.chatId,task.model,task.selection,this.store.workspaceId,this.store.dataDir);
+        const options=chairSourceOptions(s,this.store,task.model);
+        const index=searchReturnSources(s,task.chatId,task.selection,args,false,options);
+        result={map:suppliedMap(returnMap(s,task.chatId,task.selection)),index};
+        const rows=index.rows.map(r=>resolveReturnSource(s,task.chatId,task.selection,r.source,options));
+        recordProjectDisclosure(s,rows.filter(r=>r.project),task.chatId,task.id);
+        const scopes=mergeMaterialScopes(...rows.flatMap(r=>[r.record.materialScopes??[],r.chatId?conversationMaterialScopes(s,r.chatId):[]]));
+        returnEvent(s,'source.listed',{sources:index.rows.map(r=>r.source),materialScopes:scopes,phase:'prepared_tool_result'},{kind:'app',name:'Branchline'},{chatId:task.chatId,rootId:task.rootId,chairId:task.chairId});return s;
+      });return result;
+    }
     if(name==='read_return_source'){
       const row=resolveReturnSource(this.store.state,task.chatId,task.selection,args.source,sourceOptions),scopes=mergeMaterialScopes(row.record.materialScopes??row.record.returnAnchor?.materialScopes??[],row.chatId?conversationMaterialScopes(this.store.state,row.chatId):[]);
       for(const scope of scopes)checkMaterialScope(this.store.state,scope,task.model,this.store);
-      const result=readReturnSource(this.store.state,task.chatId,task.selection,args,sourceOptions);
-      await this.store.transact(s=>{returnEvent(s,'source.read',{source:result.source,materialScopes:scopes,phase:'prepared_tool_result'}, {kind:'app',name:'Branchline'}, {chatId:task.chatId,rootId:task.rootId});return s;});return result;
+      const result=args.edition && args.edition!=='record'?await this.projects.editPassage(row,args.edition,args.offset):
+        readReturnSource(this.store.state,task.chatId,task.selection,args,sourceOptions);
+      await this.store.transact(s=>{
+        assertReturnDisclosure(s,task.chatId,task.model,task.selection,this.store.workspaceId,this.store.dataDir);
+        const confirmed=resolveReturnSource(s,task.chatId,task.selection,result.source,chairSourceOptions(s,this.store,task.model));
+        if(confirmed.project)recordProjectDisclosure(s,[confirmed],task.chatId,task.id);
+        returnEvent(s,'source.read',{source:result.source,edition:args.edition??'record',revision:result.revision,offset:args.offset??0,materialScopes:scopes,phase:'prepared_tool_result'},{kind:'app',name:'Branchline'},{chatId:task.chatId,rootId:task.rootId,chairId:task.chairId});return s;
+      });return result;
     }
     if(RETURN_TOOLS.includes(name)){
       args={...args};for(const field of ['sources','watch','evidence'])if(Array.isArray(args[field]))args[field]=args[field].map(ref=>resolveReturnSource(this.store.state,task.chatId,task.selection,ref,sourceOptions).source);

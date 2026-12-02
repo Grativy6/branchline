@@ -149,7 +149,7 @@ export function toolDefinitions(contract) {
     if(NAV_TOOLS.includes(name))properties.root={type:'string',enum:contract.nav.roots.map(r=>r.id),description:'Use a reviewed Nav location id, not a label or absolute path.'};
     if(PC_TOOLS.includes(name))properties.path={...properties.path,description:'Path relative to the selected folder. Use Windows backslashes between folders; do not repeat the absolute root path.'};
     if(PC_TOOLS.includes(name))properties.root={type:'string',enum:(contract.pc?.roots??[]).filter(r=>!['create_pc_text','edit_pc_text'].includes(name)||r.write).map(r=>r.id),description:'Use one exact folder id from this list, not its human-readable label or an absolute path.'};
-    return { name, description, parameters: { type: 'object', properties, required: Object.keys(properties).filter(k=>!(name==='request_hearth'&&k==='blackboard'||name==='send_chair_message'&&['deliverable','references'].includes(k)||name==='read_desk_record'&&k==='member')), additionalProperties: false } };
+    return { name, description, parameters: { type: 'object', properties, required: Object.keys(properties).filter(k=>!(name==='request_hearth'&&k==='blackboard'||name==='send_chair_message'&&['deliverable','references'].includes(k)||name==='read_desk_record'&&k==='member'||name==='read_return_map'&&['kind','author','date'].includes(k)||name==='read_return_source'&&k==='edition')), additionalProperties: false } };
   });
 }
 

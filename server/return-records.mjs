@@ -97,6 +97,24 @@ export function saveSourceCorrection(s,{chatId,target,status,reason,replacement=
 }
 export function applyReturnCommand(s,type,p){
   const author=returnActor();
+  if(type==='return.workshop.decision'){
+    const {chat,root}=activeChat(s,p.chatId), roster=chairRoster(s,chat);
+    fail(exact(p,['chatId','chairId','goalId','taskId','base','next','reason','stop','suggestion','origin','messageId','retired','carriedFrom']), 'Unexpected decision fields.');
+    fail([roster.desk,...roster.visitors].some(c=>c.id===p.chairId),'Choose a chair at this desk.');
+    fail([p.next,p.reason,p.stop,p.origin,p.suggestion,p.carriedFrom].every(v=>text(v,4000)) && typeof p.retired==='boolean'
+      && (p.retired || p.next.trim()),'Write the chosen next move or retire the earlier decision.');
+    fail(!p.goalId || s.deskWork?.goals.some(g=>g.chatId===chat.id && g.id===p.goalId),'The goal belongs to a different branch.');
+    fail(!p.taskId || s.deskWork?.tasks.some(t=>t.chatId===chat.id && t.chairId===p.chairId && t.id===p.taskId),'Choose this chair’s task.');
+    fail(!(p.goalId && p.taskId),'Choose one scope for this decision.');
+    const old=returnRecords(s).events.findLast(e=>e.kind==='workshop.decision' && e.chatId===chat.id
+      && e.detail.chairId===p.chairId && e.detail.goalId===p.goalId && e.detail.taskId===p.taskId);
+    fail((old?.id??'')===p.base,'The decision changed. Reopen it before saving.');
+    const source=p.messageId && s.messages.find(m=>m.id===p.messageId && m.chatId===chat.id);
+    fail(!p.messageId || source,'Choose a message in this branch.');
+    const {chatId,base,...detail}=p;
+    return returnEvent(s,'workshop.decision',{...detail,previous:base||null,
+      sources:source?['message:'+chat.id+':'+source.id]:[]},author,{chatId,rootId:root.id});
+  }
   if(type==='return.hat.create'){
     fail(exact(p,['name','intro','allowChairIntro'])&&text(p.name,200)&&p.name.trim()&&text(p.intro,8000)&&typeof p.allowChairIntro==='boolean','Give the Hat a name and short text.');
     const h={id:id('hat'),createdAt:now(),origin:null,revisions:[revision({name:p.name.trim(),intro:p.intro,allowChairIntro:p.allowChairIntro,archived:false},author)],notes:[]};ensure(s).hats.push(h);returnEvent(s,'hat.created',{hatId:h.id,revision:hatHead(h).id},author,{hatId:h.id});return h;
@@ -202,8 +220,8 @@ export function validateReturnRecords(s){
 export function continuityDefinitions(){
   const str={type:'string'},short={type:'string',maxLength:600},refs={type:'array',items:short,maxItems:100};
   return {
-    read_return_map:['Read your chair’s current return map or search its permitted source index. It includes exact routes, relevant changes and unresolved work.',{query:{type:'string',maxLength:200},offset:{type:'integer',minimum:0}}],
-    read_return_source:['Open an exact route from your return map, Hat, desk MEMORY or thread. Start offset at 0 and use the returned revision/nextOffset.',{source:short,offset:{type:'integer',minimum:0}}],
+    read_return_map:['Open your desk map and search its permitted sources. Use kind hat_note for Hat history, or project_check, project_edit, project_source or project_web for project receipts. Page with the returned next offset. Use read_return_source for a passage.',{query:{type:'string',maxLength:200},offset:{type:'integer',minimum:0},kind:{type:'string',maxLength:200},author:{type:'string',maxLength:200},date:{type:'string',maxLength:10}}],
+    read_return_source:['Open an exact route from your return map, Hat, desk MEMORY or thread. Start offset at 0 and use the returned revision/nextOffset. For a project edit use edition before or after to open its saved text.',{source:short,offset:{type:'integer',minimum:0},edition:{type:'string',enum:['record','before','after']}}],
     write_hat_note:['Write an attributed note to your selected Hat. New notes use empty note_id and revision. Edits require the returned revision; conflicts retain your proposal.',{hat_id:str,note_id:str,revision:str,title:{type:'string',maxLength:200},text:{type:'string',maxLength:32000},sources:refs}],
     update_hat_intro:['Explicitly revise the short text after the Hat’s fixed opening. Available only when the human enabled chair intro edits. This cannot change the fixed opening or settings.',{hat_id:str,revision:str,intro:{type:'string',maxLength:8000},sources:refs}],
     write_desk_memory:['Update this desk’s optional shared MEMORY. Only its designated author chair can write the account. Use current revision; other chairs submit proposals. Sources and incorporated proposals stay attributed.',{revision:str,text:{type:'string',maxLength:32000},sources:refs,proposal_ids:{type:'array',items:str}}],

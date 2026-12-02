@@ -1,6 +1,8 @@
 // Shared, read-only view. Old assignments remain historical records.
 export const ROSTER_PROFILE = 'branchline.chair-roster/1';
 export const CHAIR_PROFILE = 'branchline.chair/2';
+export const recordedChairId = exchange => exchange.speaker?.chairId ??
+  'earlier:' + (exchange.speaker?.seat ?? 'model') + ':' + (exchange.speaker?.participantId ?? exchange.modelId);
 // A read view for one captured chair; never changes the user's selected chair.
 export function chairView(state, chatId, chairId) {
   if (!chairId) return state;

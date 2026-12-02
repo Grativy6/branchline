@@ -1,5 +1,9 @@
 # Updating to Branchline 1.2
 
+## Updating to 1.2.2
+
+Close Branchline and keep a backup of your current workspace. The arrival map uses workspace format 8 and reads earlier input receipts. Open **Desk options (…) → Return map & sources** to try it with an existing chair. [Walkthrough](public/how-to.md)
+
 ## Updating to 1.2.1
 
 Keep a verified backup before the update. Existing chats and Coats remain usable. New project receipts are added only when their features are used. Verified project backups use manifest version 9 and include source objects and edit recovery bytes. Use a separate recovered workspace when trying older software.

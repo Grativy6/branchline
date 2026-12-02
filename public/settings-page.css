@@ -47,3 +47,10 @@ html[data-backdrop-active=true] .message,html[data-backdrop-active=true] .settin
 
 /* Memories & Hats use existing settings/dialog space. */
 .return-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow:auto;font:inherit}.return-hat{margin-block:.6rem;padding:.65rem;border:1px solid var(--line,#d9dfd7);border-radius:8px}.hat-note-choice{border:0;padding:0;margin:1rem 0}.hat-note-choice label{display:inline-flex;gap:.4rem;margin:.5rem 1rem .5rem 0}.return-actions{display:flex;flex-wrap:wrap;gap:.8rem}
+.workshop-map{display:grid;gap:.8rem;min-width:0}
+.workshop-map .arrival-section{padding:.6rem 0;border-top:1px solid var(--line,#d9dfd7);overflow-wrap:anywhere}
+.workshop-map .arrival-section h3{margin:0 0 .4rem}
+.workshop-map .arrival-section p{margin:.35rem 0;white-space:pre-wrap}
+.workshop-map .arrival-search,.workshop-map #workshop-filters{display:flex;align-items:end;flex-wrap:wrap;gap:.55rem}
+.workshop-map .arrival-search label{flex:1 1 14rem}
+.workshop-map .text-button{overflow-wrap:anywhere;text-align:start}

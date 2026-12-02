@@ -41,5 +41,5 @@ export function conversationMaterialScopes(s,chatId){
   if(!chatId)return [];
   return mergeMaterialScopes([captureMaterialScope(s,chatId,true)],
     ...(s.returnRecords?.supplies??[]).filter(p=>p.chatId===chatId).map(p=>p.materialScopes??[]),
-    ...(s.returnRecords?.events??[]).filter(e=>e.chatId===chatId&&e.kind==='source.read').map(e=>e.detail.materialScopes??[]));
+    ...(s.returnRecords?.events??[]).filter(e=>e.chatId===chatId&&['source.read','source.listed'].includes(e.kind)).map(e=>e.detail.materialScopes??[]));
 }

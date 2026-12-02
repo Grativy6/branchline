@@ -1,5 +1,6 @@
 import {HAT_OPENING,hatHead,findHat,currentHats,deskMemory,memoryHead,memoryChoice,threadHead,THREAD_STATES} from './hats.js';
 import {chairRoster} from './chair-roster.js';
+import {createWorkshopMap} from './workshop-map.js';
 const e=(v='')=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const name=h=>h?.displayName??hatHead(h)?.name??'Hat';
 const author=v=>v?.author?.name??v?.author??'Recorded author';
@@ -36,10 +37,11 @@ export function createReturnUI({getState,selection,command,api,openDialog,closeD
   function history(hatId){const h=findHat(state(),hatId);openDialog(name(h)+' · notes & history',`${button('New note','return-note-new',hatId)}${h.notes.map(n=>{const v=n.revisions.at(-1);return `<details><summary>${e(v.title)} · ${e(author(v))}</summary><pre class="return-text">${e(v.text)}</pre>${routes(v.sources)}${button('Edit note','return-note-edit',n.id,`data-hat-id="${e(hatId)}"`)}<details><summary>Earlier revisions</summary>${n.revisions.slice(0,-1).map(r=>`<p>${e(r.at)} · ${e(author(r))} ${button('Read','return-source',`hat_note:${hatId}:${n.id}:${r.id}`)}</p>`).join('')||'<p>No earlier revisions.</p>'}</details></details>`;}).join('')}<details><summary>Introduction revisions</summary>${h.revisions.map(v=>`<p>${e(v.at)} · ${e(author(v))} ${button('Read','return-source',`hat:${h.id}:${v.id}`)}</p>`).join('')}</details><details><summary>Recorded conflicts</summary>${(state().returnRecords?.events??[]).filter(r=>r.kind==='conflict'&&r.hatId===hatId).map(r=>`<p>${e(r.at)} · ${e(author(r))} ${button('Inspect','return-source','return_event:'+r.id)}</p>`).join('')||'<p>No conflicts.</p>'}</details>`);}
   function threads(){const {chat}=context();openDialog('Unresolved threads',`${button('New thread','return-thread-new')}${(state().returnRecords?.threads??[]).filter(t=>t.chatId===chat.id).map(t=>{const v=threadHead(t);return `<details><summary>${e(v.title)} · ${e(v.status)}</summary><p>${e(v.question)}</p><p><strong>Resolved when:</strong> ${e(v.criterion)}</p><p><strong>Look for:</strong> ${e(v.lookFor)}</p><p>${e(v.reason)}</p>${routes([...v.sources,...v.evidence])}${button('Edit','return-thread-edit',t.id)}<details><summary>Revision history</summary>${t.revisions.map(r=>`<p>${e(author(r))} · ${e(r.status)} ${button('Read','return-source',`thread:${t.chatId}:${t.id}:${r.id}`)}</p>`).join('')}</details></details>`;}).join('')||'<p>No recorded threads yet.</p>'}`);}
   function threadEditor(thread=null){const v=threadHead(thread),{chat}=context();openDialog(thread?'Edit unresolved thread':'New unresolved thread',`<form id="return-thread-form" data-id="${e(thread?.id??'')}" data-chat-id="${e(thread?.chatId??chat.id)}" data-revision="${e(v?.id??'')}"><label class="form-field">Title<input name="title" required maxlength="200" value="${e(v?.title??'')}"></label><label class="form-field">Question or work<textarea name="question" rows="3" maxlength="8000">${e(v?.question??'')}</textarea></label><label class="form-field">What would count as resolved?<textarea name="criterion" rows="3" maxlength="8000">${e(v?.criterion??'')}</textarea></label><label class="form-field">Where or what to look for<textarea name="lookFor" rows="2" maxlength="4000">${e(v?.lookFor??'')}</textarea></label><label class="form-field">Status<select name="status">${THREAD_STATES.map(status=>`<option value="${status}" ${status===(v?.status??'open')?'selected':''}>${status}</option>`).join('')}</select></label><label class="form-field">Reason or new evidence<textarea name="reason" rows="2" maxlength="4000">${e(v?.reason??'')}</textarea></label>${footer('Save thread')}</form>`);}
-  async function map(query='',offset=0,chairId=null){const {chat}=context(),r=chairRoster(state(),chat),selected=chairId??(r.speaker==='personal'?r.desk.id:r.selectedVisitorId),data=await api.returnMap({chatId:chat.id,chairId:selected,query,offset});openDialog('Return map',`<form id="return-search-form"><label class="form-field">Chair<select name="chairId">${[r.desk,...r.visitors].map(c=>`<option value="${e(c.id)}" ${c.id===selected?'selected':''}>${e(c.name)}</option>`).join('')}</select></label><label class="form-field">Search recorded sources<input name="query" value="${e(query)}"></label><button type="submit" class="primary-button">Search</button></form><details ${query?'':'open'}><summary>Current map</summary><pre class="return-text">${e(JSON.stringify(data.map.slots,null,2))}</pre></details><p>${data.search.total} matching source revisions</p>${data.search.rows.map(row=>`<p>${button(e(row.title||row.kind),'return-source',row.source)} <small>${e(row.author)} · ${e(row.kind)}</small>${row.standing.length?' · '+e(row.standing.map(c=>c.status).join(', ')):''}</p>`).join('')}${data.search.nextOffset===null?'':button('Next sources','return-search-page',String(data.search.nextOffset),`data-query="${e(query)}" data-chair-id="${e(selected)}"`)}`);}
+  const workshop=createWorkshopMap({api,state,context,command,openDialog,rosterFor:chairRoster});
   return {
     async click(action,id,target){
       if(!action.startsWith('return-'))return false;
+      if(await workshop.click(action,id))return true;
       const {root,chat}=context();
       if(action==='return-settings'){closeDialog();showSettings();}
       else if(action==='return-hat-new')editHat();
@@ -61,8 +63,7 @@ export function createReturnUI({getState,selection,command,api,openDialog,closeD
         const c=state().chats.find(c=>c.id===choice.author.chatId),r=c&&chairRoster(state(),c),chair=r&&[r.desk,...r.visitors].find(c=>c.id===choice.author.chairId);if(!chair?.modelId)throw new Error('The chosen memory author is unavailable. Choose another author in Memories & Hats.');
         await api.deskTasks({chatId:c.id,chairId:chair.id,content:'Please update this desk’s MEMORY from the current shared work and pending memory proposals. Preserve source attribution and disagreements. Read the return map and relevant records, then use write_desk_memory with the current revision. If nothing needs changing, leave the account as it is.',requestId:'memory_request_'+crypto.randomUUID(),baseRevisionId:r.revisionId,lastMessageId:state().messages.filter(m=>m.chatId===c.id).at(-1)?.id??null,toolsEnabled:true});await refresh();toast('Memory update queued for its author');
       }
-      else if(action==='return-map')await map();
-      else if(action==='return-search-page')await map(target.dataset.query,Number(id),target.dataset.chairId);
+      else if(action==='return-map')await workshop.open();
       else if(action==='return-source'){const result=await api.returnSource({chatId:chat.id,source:id,offset:Number(target.dataset.offset??0)});openDialog(result.title||'Recorded source',`<p class="field-help">${e(result.author)} · ${e(result.at)} · ${e(result.kind)}</p>${result.standing.length?`<div class="notice">${result.standing.map(c=>`<p>${e(c.status)} · ${e(c.author?.name)}: ${e(c.reason)}</p>`).join('')}</div>`:''}<pre class="return-text">${e(result.text)}</pre>${result.nextOffset===null?'':button('Read next passage','return-source',result.source,`data-offset="${result.nextOffset}"`)}`);}
       else if(action==='return-threads')threads();
       else if(action==='return-thread-new')threadEditor();
@@ -70,8 +71,9 @@ export function createReturnUI({getState,selection,command,api,openDialog,closeD
       return true;
     },
     async submit(event){
-      const form=event.target;if(!form.id.startsWith('return-'))return false;event.preventDefault();const d=Object.fromEntries(new FormData(form));
-      if(form.id==='return-search-form'){await map(d.query,0,d.chairId);return true;}
+      const form=event.target;if(!/^(return-|workshop-)/.test(form.id))return false;event.preventDefault();
+      if(await workshop.submit(form))return true;
+      const d=Object.fromEntries(new FormData(form));
       let ok=true;
       if(form.id==='return-hat-form')ok=await save(form.dataset.id?'return.hat.save':'return.hat.create',{...(form.dataset.id?{id:form.dataset.id,revision:form.dataset.revision,archived:false}:{}),name:d.name.trim(),intro:d.intro,allowChairIntro:d.allowChairIntro==='on'});
       else if(form.id==='return-duplicate-form')ok=await save('return.hat.duplicate',{id:form.dataset.id,revision:form.dataset.revision,name:d.name.trim()});
@@ -86,6 +88,6 @@ export function createReturnUI({getState,selection,command,api,openDialog,closeD
       }
       if(ok){closeDialog();showSettings();toast('Saved');}return true;
     },
-    async change(event){if(event.target.dataset.returnImport==='note'){const file=event.target.files[0];if(!file)return;if(file.size>32000)throw new Error('Choose a text note up to 32,000 bytes, or paste the part you want to keep.');const form=event.target.form;form.elements.text.value=await file.text();if(!form.elements.title.value)form.elements.title.value=file.name;}}
+    async change(event){await workshop.change(event.target);if(event.target.dataset.returnImport==='note'){const file=event.target.files[0];if(!file)return;if(file.size>32000)throw new Error('Choose a text note up to 32,000 bytes, or paste the part you want to keep.');const form=event.target.form;form.elements.text.value=await file.text();if(!form.elements.title.value)form.elements.title.value=file.name;}}
   };
 }

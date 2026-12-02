@@ -6,7 +6,7 @@ import {performance} from 'node:perf_hooks';
 import {initialState,applyCommand} from '../server/domain.mjs';
 import {configureBundledModel} from '../server/bundled-setup.mjs';
 import {Store} from '../server/store.mjs';
-import {returnMap,suppliedMap,readReturnSource} from '../server/return-map.mjs';
+import {returnMap,suppliedMap,readReturnSource,workshopView} from '../server/return-map.mjs';
 import {writeDrawer,writeDeskArtifact} from '../server/desk-work.mjs';
 import {resolveSpeaker} from '../server/table.mjs';
 let base=configureBundledModel(initialState(),{fresh:true});const chatId=base.chats[0].id;
@@ -25,10 +25,12 @@ for(const count of [6000,60000]){
  const saveStart=performance.now();await store.transact(()=>s,{returnState:false});const initialSaveMs=performance.now()-saveStart;
  const start=performance.now(),map=returnMap(store.state,chatId,selection),coldMapMs=performance.now()-start;
  const warmStart=performance.now();for(let i=0;i<10;i++)returnMap(store.state,chatId,selection);const warmMapMs=(performance.now()-warmStart)/10;
+ const arrivalStart=performance.now(),arrival=workshopView(store.state,chatId,chosen.selection).page,arrivalMs=performance.now()-arrivalStart;
  const sourceStart=performance.now(),source=readReturnSource(store.state,chatId,selection,{source:`message:${chatId}:${original.id}`});const originalReadMs=performance.now()-sourceStart;assert(source.text.includes('MAY_ORIGINAL'));
  const saveAgain=performance.now();await store.command({type:'message.note',payload:{chatId,content:'A new current note.'}});const appendMs=performance.now()-saveAgain;
  await store.close();const reopen=new Store(directory),reopenStart=performance.now();await reopen.open();const reopenMs=performance.now()-reopenStart;assert(readReturnSource(reopen.state,chatId,selection,{source:`message:${chatId}:${original.id}`}).text.includes('MAY_ORIGINAL'));await reopen.close();
- results.push({historyMessages:count,historyDateSpanDays:365,syntheticBodyCharacters:s.messages[1].content.length,inputMapCharacters:JSON.stringify(suppliedMap(map)).length,mapSlots:Object.keys(map.slots),coldMapMs,warmMapMs,originalReadMs,initialSaveMs,appendMs,reopenMs,heapMiB:process.memoryUsage().heapUsed/1048576});
+ results.push({arrivalSections:Object.keys(arrival.sections),arrivalCharacters:JSON.stringify(arrival).length,arrivalMs,historyMessages:count,historyDateSpanDays:365,syntheticBodyCharacters:s.messages[1].content.length,inputMapCharacters:JSON.stringify(suppliedMap(map)).length,mapSlots:Object.keys(map.slots),coldMapMs,warmMapMs,originalReadMs,initialSaveMs,appendMs,reopenMs,heapMiB:process.memoryUsage().heapUsed/1048576});
 }
+assert.deepEqual(results[0].arrivalSections,['name','orientation','desk','receipts']);assert.deepEqual(results[0].arrivalSections,results[1].arrivalSections);assert(Math.abs(results[0].arrivalCharacters-results[1].arrivalCharacters)<10);
 assert.deepEqual(results[0].mapSlots,results[1].mapSlots);assert(Math.abs(results[1].inputMapCharacters-results[0].inputMapCharacters)<100);
 await fs.mkdir('.test-output',{recursive:true});await fs.writeFile('.test-output/return-scale.json',JSON.stringify({status:'PASS',scope:'Synthetic 6,000/60,000 short records in one conversation over 365 days, with a fixed drawer, artifact and unresolved thread. Measures return-map and storage paths for these payloads, not all year-long workloads or an uncompacted full-history model prompt.',results},null,2));console.log(JSON.stringify(results));
